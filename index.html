@@ -1,0 +1,2042 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#E06D53" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="말일기" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>말일기 — 음성 AI 일기</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+
+    body {
+      font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #FAF8F5;
+      color: #1F2937;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    @media (min-width: 640px) {
+      body { background-color: #F3EFE9; }
+      .app-shell {
+        min-height: calc(100vh - 2rem);
+        margin: 1rem auto;
+        border-radius: 28px;
+        box-shadow: 0 20px 50px rgba(31, 41, 55, 0.10), 0 0 0 1px rgba(31, 41, 55, 0.06);
+      }
+    }
+
+    .app-shell {
+      background-color: #FAF8F5;
+      min-height: 100dvh;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+    .pulse-ring { animation: pulseRing 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite; }
+
+    @keyframes waveBar {
+      0%, 100% { height: 10px; }
+      50% { height: 36px; }
+    }
+    .wave-bar {
+      width: 4px;
+      border-radius: 999px;
+      background-color: #E06D53;
+      height: 12px;
+      transition: height 0.15s ease;
+    }
+    .wave-active .wave-bar { animation: waveBar 0.9s ease-in-out infinite; }
+    .wave-active .wave-bar:nth-child(2) { animation-delay: 0.12s; }
+    .wave-active .wave-bar:nth-child(3) { animation-delay: 0.24s; }
+    .wave-active .wave-bar:nth-child(4) { animation-delay: 0.36s; }
+    .wave-active .wave-bar:nth-child(5) { animation-delay: 0.48s; }
+    .wave-active .wave-bar:nth-child(6) { animation-delay: 0.2s; }
+    .wave-active .wave-bar:nth-child(7) { animation-delay: 0.35s; }
+    .wave-active .wave-bar:nth-child(8) { animation-delay: 0.1s; }
+    .wave-active .wave-bar:nth-child(9) { animation-delay: 0.42s; }
+
+    .cal-day-btn { transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease; }
+    .cal-day-btn:active { transform: scale(0.94); }
+    mark { background-color: #FDE68A; color: #1F2937; padding: 0 2px; border-radius: 3px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-orange-100">
+
+  <div id="app" class="app-shell max-w-[440px] w-full mx-auto relative flex flex-col overflow-hidden">
+
+    <!-- ==================== HOME VIEW (CALENDAR) ==================== -->
+    <div id="view-home" class="flex flex-col flex-1 pb-28">
+      <!-- Android Install Banner (appears automatically when installable) -->
+      <div id="install-banner" class="hidden bg-stone-900 text-white px-4 py-2.5 flex items-center justify-between text-xs">
+        <span>📱 바탕화면에 앱으로 설치해 바로 쓰세요</span>
+        <button id="btn-pwa-install" class="px-3 py-1 rounded-lg bg-[#E06D53] font-bold text-white">설치</button>
+      </div>
+
+      <!-- Top Header -->
+      <header class="sticky top-0 z-20 bg-[#FAF8F5]/95 backdrop-blur px-4 pt-4 pb-3 border-b border-stone-200/70">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1">
+            <button id="btn-prev-month" aria-label="이전 달" class="p-1.5 rounded-full text-stone-500 hover:bg-stone-200/70 transition">
+              <i data-lucide="chevron-left" class="w-5 h-5"></i>
+            </button>
+            <button id="btn-month-picker" class="flex items-center gap-1 px-2 py-1.5 rounded-xl hover:bg-stone-200/60 transition font-bold text-lg text-stone-900 tracking-tight">
+              <span id="current-month-label"></span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-stone-500"></i>
+            </button>
+            <button id="btn-next-month" aria-label="다음 달" class="p-1.5 rounded-full text-stone-500 hover:bg-stone-200/70 transition">
+              <i data-lucide="chevron-right" class="w-5 h-5"></i>
+            </button>
+            <button id="btn-open-search" aria-label="검색" title="등장인물·장소·내용 검색" class="ml-0.5 p-2 rounded-full bg-white border border-stone-200 text-stone-700 hover:bg-stone-100 shadow-sm transition">
+              <i data-lucide="search" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-go-today" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-stone-200/70 text-stone-700 hover:bg-stone-300/70 transition">오늘</button>
+            <button id="btn-open-settings" aria-label="설정" title="Gemini AI 키 및 백업 설정" class="p-2 rounded-full text-stone-600 hover:bg-stone-200/70 transition relative">
+              <i data-lucide="settings" class="w-4 h-4"></i>
+              <span id="api-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button id="filter-important" class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition bg-white border-stone-200 text-stone-600">
+            <i data-lucide="star" class="w-3.5 h-3.5"></i>
+            <span>중요만</span>
+          </button>
+          <div class="w-px h-4 bg-stone-300 mx-0.5 shrink-0"></div>
+          <div id="mood-filter-container" class="flex items-center gap-1.5"></div>
+        </div>
+      </header>
+
+      <!-- Active Filter Banner -->
+      <div id="filter-status-bar" class="hidden mx-5 mt-3 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-between text-xs text-amber-900">
+        <span id="filter-status-text" class="font-medium"></span>
+        <button id="btn-clear-filters" class="font-semibold underline underline-offset-2 text-amber-800">초기화</button>
+      </div>
+
+      <!-- Calendar Card -->
+      <section class="px-4 pt-3">
+        <div id="calendar-card" class="bg-white rounded-3xl p-4 shadow-sm border border-stone-200/70 touch-pan-y">
+          <div class="grid grid-cols-7 text-center text-[11px] font-semibold text-stone-400 mb-2">
+            <span class="text-rose-400">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="text-sky-500">토</span>
+          </div>
+          <div id="calendar-grid" class="grid grid-cols-7 gap-y-2 gap-x-1"></div>
+          <div class="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-xs text-stone-500">
+            <span id="month-entry-count">이번 달 일기 0개</span>
+            <span id="live-weather-pill" class="text-[11px] text-sky-700 font-medium"></span>
+            <span id="month-important-count" class="inline-flex items-center gap-1 text-amber-600 font-medium">
+              <i data-lucide="star" class="w-3.5 h-3.5 fill-amber-400 text-amber-500"></i>
+              <span>중요 0</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Selected Date Preview -->
+      <section class="px-5 pt-4 flex-1">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 id="selected-date-heading" class="text-sm font-bold text-stone-800"></h2>
+          <button id="btn-add-for-selected" class="text-xs font-semibold text-[#E06D53] inline-flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>이 날 일기 쓰기</span>
+          </button>
+        </div>
+        <div id="selected-day-entries" class="space-y-3"></div>
+      </section>
+
+      <!-- Bottom Floating Action Bar -->
+      <div class="fixed sm:absolute bottom-0 left-0 right-0 max-w-[440px] mx-auto px-5 pb-5 pt-3 bg-gradient-to-t from-[#FAF8F5] via-[#FAF8F5]/95 to-transparent pointer-events-none z-30">
+        <div class="flex items-center justify-center gap-3 pointer-events-auto">
+          <button id="btn-open-voice" class="flex-1 flex items-center justify-center gap-2.5 bg-[#E06D53] hover:bg-[#cf5f46] active:scale-[0.98] text-white font-semibold py-3.5 px-5 rounded-2xl shadow-lg shadow-orange-900/20 transition">
+            <i data-lucide="mic" class="w-5 h-5"></i>
+            <span>말로 일기 쓰기</span>
+          </button>
+          <button id="btn-open-manual" aria-label="직접 쓰기" class="flex items-center justify-center gap-1.5 bg-white hover:bg-stone-100 active:scale-[0.98] text-stone-700 font-semibold py-3.5 px-4 rounded-2xl border border-stone-200 shadow-sm transition">
+            <i data-lucide="pen-line" class="w-5 h-5"></i>
+            <span class="text-sm">직접</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SEARCH VIEW ==================== -->
+    <div id="view-search" class="hidden flex-col flex-1 bg-[#FAF8F5] min-h-full">
+      <header class="sticky top-0 z-20 bg-[#FAF8F5]/95 backdrop-blur px-4 pt-4 pb-3 border-b border-stone-200/70">
+        <div class="flex items-center gap-2">
+          <button id="btn-close-search" aria-label="뒤로" class="p-2 rounded-full text-stone-600 hover:bg-stone-200/70">
+            <i data-lucide="arrow-left" class="w-5 h-5"></i>
+          </button>
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="search-input" type="text" placeholder="등장인물, 장소, 일기 내용 검색..." class="w-full pl-10 pr-9 py-2.5 bg-white border border-stone-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E06D53]/40" />
+            <button id="btn-clear-search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-stone-400">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center gap-1.5 px-1">
+          <button data-search-cat="all" class="search-cat-btn px-3 py-1.5 rounded-full text-xs font-semibold transition">전체</button>
+          <button data-search-cat="people" class="search-cat-btn px-3 py-1.5 rounded-full text-xs font-semibold transition">👤 등장인물</button>
+          <button data-search-cat="places" class="search-cat-btn px-3 py-1.5 rounded-full text-xs font-semibold transition">📍 장소</button>
+          <button data-search-cat="important" class="search-cat-btn px-3 py-1.5 rounded-full text-xs font-semibold transition">★ 중요 일기</button>
+        </div>
+      </header>
+      <div class="p-5 flex-1 overflow-y-auto space-y-5">
+        <div id="search-suggestions" class="space-y-4">
+          <div>
+            <h3 class="text-xs font-bold text-stone-500 uppercase mb-2">자주 등장한 인물</h3>
+            <div id="popular-people-chips" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div>
+            <h3 class="text-xs font-bold text-stone-500 uppercase mb-2">자주 간 장소</h3>
+            <div id="popular-places-chips" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 id="search-results-heading" class="text-xs font-bold text-stone-500">전체 일기</h3>
+            <span id="search-results-count" class="text-xs text-stone-400"></span>
+          </div>
+          <div id="search-results-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== VOICE AI VIEW ==================== -->
+    <div id="view-voice" class="hidden flex-col flex-1 bg-[#FAF8F5] min-h-full">
+      <header class="sticky top-0 z-20 bg-[#FAF8F5]/95 backdrop-blur px-4 py-4 border-b border-stone-200/70 flex items-center justify-between">
+        <button id="btn-close-voice" aria-label="닫기" class="p-2 rounded-full text-stone-600 hover:bg-stone-200/70">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        <div class="text-center">
+          <h2 class="text-sm font-bold text-stone-900">AI 음성 일기</h2>
+          <p id="voice-date-subtitle" class="text-[11px] text-stone-500"></p>
+        </div>
+        <span id="voice-ai-status-pill" class="text-[10px] font-bold px-2 py-1 rounded-full"></span>
+      </header>
+
+      <div class="p-5 flex-1 overflow-y-auto space-y-5 pb-10">
+        <div id="voice-step-record" class="space-y-5">
+          <!-- STEP 1: Voice Recording -->
+          <div class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-sm text-center">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 text-[#c95940] text-[11px] font-bold mb-3">
+              <span>STEP 1</span><span>·</span><span>마이크로 주절주절 말하기 (최대 5분)</span>
+            </div>
+
+            <div class="flex items-center justify-center gap-4 my-2">
+              <button id="btn-pause-record" class="hidden w-12 h-12 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition active:scale-95">
+                <i data-lucide="pause" class="w-5 h-5"></i>
+              </button>
+              <div class="relative inline-flex items-center justify-center">
+                <div id="mic-pulse" class="hidden absolute inset-0 rounded-full bg-[#E06D53]/30 pulse-ring"></div>
+                <button id="btn-toggle-record" class="relative z-10 w-20 h-20 rounded-full bg-[#E06D53] hover:bg-[#cf5f46] text-white flex items-center justify-center shadow-lg shadow-orange-900/20 transition active:scale-95">
+                  <i data-lucide="mic" class="w-8 h-8"></i>
+                </button>
+              </div>
+              <div id="pause-spacer" class="hidden w-12 h-12"></div>
+            </div>
+
+            <div class="mt-3">
+              <div id="record-status-label" class="text-sm font-bold text-stone-800">버튼을 눌러 녹음 시작</div>
+              <div id="record-timer" class="text-xs font-mono text-stone-400 mt-0.5">00:00 / 05:00</div>
+            </div>
+
+            <div id="waveform" class="mt-4 h-10 flex items-center justify-center gap-1.5">
+              <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+              <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+              <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+            </div>
+            <p id="speech-support-hint" class="text-[11px] text-stone-400 mt-2"></p>
+          </div>
+
+          <!-- STEP 2: STT Typo Check & Confirm -->
+          <div id="stt-review-card" class="bg-white rounded-3xl p-4 border border-stone-200/80 shadow-sm space-y-2.5 transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md bg-stone-900 text-white text-[10px] font-bold">STEP 2</span>
+                <label for="voice-transcript-input" class="text-xs font-bold text-stone-800">변환된 텍스트(STT) 오타 확인·수정</label>
+              </div>
+              <button id="btn-clear-transcript" class="text-[11px] text-stone-400 hover:text-stone-700">비우기</button>
+            </div>
+            <p class="text-[11px] text-stone-500">말한 내용이 여기에 실시간으로 적힙니다. 오타나 인물·장소 이름을 확인한 뒤 확인 버튼을 눌러주세요.</p>
+            <textarea id="voice-transcript-input" rows="5" placeholder="녹음 버튼을 눌러 말하면 여기에 변환됩니다..." class="w-full p-3.5 bg-stone-50 border border-stone-200 rounded-2xl text-sm leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E06D53]/40 resize-none"></textarea>
+
+            <div class="space-y-2 pt-1">
+              <span class="text-xs font-bold text-stone-700 block">AI 일기 문체 선택</span>
+              <div class="grid grid-cols-2 gap-2">
+                <button data-tone="clean" class="tone-btn px-3 py-2 rounded-xl text-left transition border">
+                  <div class="text-xs font-bold">📝 담백한 기록체</div>
+                  <div class="text-[10px] opacity-80 mt-0.5">~했다 · 깔끔한 사실 정리</div>
+                </button>
+                <button data-tone="casual" class="tone-btn px-3 py-2 rounded-xl text-left transition border">
+                  <div class="text-xs font-bold">💬 편안한 내 말투</div>
+                  <div class="text-[10px] opacity-80 mt-0.5">~했어 · 반말·구어체 유지</div>
+                </button>
+                <button data-tone="essay" class="tone-btn px-3 py-2 rounded-xl text-left transition border">
+                  <div class="text-xs font-bold">✨ 감성 에세이체</div>
+                  <div class="text-[10px] opacity-80 mt-0.5">부드러운 장면·감정 흐름</div>
+                </button>
+                <button data-tone="memo" class="tone-btn px-3 py-2 rounded-xl text-left transition border">
+                  <div class="text-xs font-bold">📌 핵심 메모형</div>
+                  <div class="text-[10px] opacity-80 mt-0.5">시간·사건별 한눈에 항목화</div>
+                </button>
+              </div>
+            </div>
+            <button id="btn-generate-ai" class="w-full py-3.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition active:scale-[0.99]">
+              <i data-lucide="sparkles" class="w-4 h-4 text-amber-300"></i>
+              <span>확인 · AI 일기 정리하기</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 3: AI Detail Follow-up Questions (Optional / Skippable) -->
+        <div id="voice-step-followup" class="hidden space-y-4">
+          <div class="bg-white rounded-3xl p-5 border border-orange-200/80 shadow-sm space-y-4">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-100 text-[#c95940] text-[10px] font-bold mb-1.5">
+                  <span>STEP 3 · 선택</span>
+                </div>
+                <h3 class="text-sm font-bold text-stone-900">조금만 더 알려주면 일기가 더 생생해져요</h3>
+                <p class="text-[11px] text-stone-500 mt-0.5">원하는 항목만 콕 누르거나, 귀찮으면 바로 건너뛰어도 돼요.</p>
+              </div>
+              <button id="btn-skip-followup-top" class="shrink-0 text-[11px] font-bold text-stone-400 hover:text-stone-700 px-2 py-1 rounded-lg bg-stone-100">건너뛰기</button>
+            </div>
+
+            <div id="followup-questions-list" class="space-y-4"></div>
+
+            <div class="pt-1 space-y-2">
+              <button id="btn-submit-followup" class="w-full py-3.5 rounded-2xl bg-[#E06D53] hover:bg-[#cf5f46] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition active:scale-[0.99]">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>선택 내용 반영해서 일기 완성하기</span>
+              </button>
+              <button id="btn-skip-followup-bottom" class="w-full py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 font-semibold text-xs transition">
+                질문 건너뛰고 원래 내용으로 바로 만들기
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loading -->
+        <div id="voice-step-loading" class="hidden py-16 text-center space-y-4">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-orange-100 text-[#E06D53] flex items-center justify-center animate-bounce">
+            <i data-lucide="sparkles" class="w-8 h-8"></i>
+          </div>
+          <div>
+            <h3 id="ai-loading-title" class="text-base font-bold text-stone-900">AI가 편집자처럼 전후관계를 정리하고 있어요</h3>
+            <p id="ai-loading-sub" class="text-xs text-stone-500 mt-1">등장인물, 장소, 기분, 날씨도 함께 추출하는 중...</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== EDITOR VIEW ==================== -->
+    <div id="view-editor" class="hidden flex-col flex-1 bg-[#FAF8F5] min-h-full">
+      <header class="sticky top-0 z-20 bg-[#FAF8F5]/95 backdrop-blur px-4 py-3.5 border-b border-stone-200/70 flex items-center justify-between">
+        <button id="btn-close-editor" aria-label="취소" class="p-2 rounded-full text-stone-600 hover:bg-stone-200/70">
+          <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        </button>
+        <h2 id="editor-header-title" class="text-sm font-bold text-stone-900">일기 확인 및 저장</h2>
+        <button id="btn-save-entry" class="px-4 py-1.5 rounded-xl bg-[#E06D53] hover:bg-[#cf5f46] text-white text-xs font-bold shadow-sm">저장</button>
+      </header>
+
+      <div class="p-5 flex-1 overflow-y-auto space-y-4 pb-10">
+        <div class="flex items-center justify-between gap-2 bg-white p-3 rounded-2xl border border-stone-200/80">
+          <div class="flex items-center gap-2">
+            <i data-lucide="calendar" class="w-4 h-4 text-stone-400"></i>
+            <input id="editor-date" type="date" class="text-sm font-semibold text-stone-800 bg-transparent focus:outline-none" />
+          </div>
+          <button id="editor-important-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition">
+            <i data-lucide="star" class="w-4 h-4"></i>
+            <span>중요 표시</span>
+          </button>
+        </div>
+
+        <!-- Mood -->
+        <div class="bg-white p-3.5 rounded-2xl border border-stone-200/80">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-stone-600">오늘의 기분</span>
+            <span id="editor-mood-badge" class="text-[11px] font-semibold text-stone-500"></span>
+          </div>
+          <div id="editor-mood-picker" class="grid grid-cols-6 gap-1.5"></div>
+        </div>
+
+        <!-- Weather -->
+        <div class="bg-white p-3.5 rounded-2xl border border-stone-200/80">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-stone-600">오늘의 날씨</span>
+              <span id="editor-weather-source" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700"></span>
+            </div>
+            <span id="editor-weather-badge" class="text-[11px] font-semibold text-stone-500"></span>
+          </div>
+          <div id="editor-weather-picker" class="grid grid-cols-7 gap-1"></div>
+        </div>
+
+        <!-- AI Specific Revision Box -->
+        <div id="editor-ai-bar" class="hidden bg-orange-50/90 border border-orange-200/80 rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-[#c95940]">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>AI에게 구체적인 수정 요청하기</span>
+            </div>
+            <span id="revision-loading-badge" class="hidden text-[10px] font-bold text-[#E06D53]">수정 중...</span>
+          </div>
+          <div class="flex gap-1.5">
+            <input id="ai-revision-input" type="text" placeholder="예: 더 짧게 줄여줘, 민수 얘기를 자세히 써줘..." class="flex-1 px-3 py-2 text-xs bg-white border border-orange-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#E06D53]/40" />
+            <button id="btn-apply-ai-revision" class="shrink-0 px-3 py-2 rounded-xl bg-[#E06D53] hover:bg-[#cf5f46] text-white text-xs font-bold">수정</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button data-rev-preset="더 짧고 간결하게 요약해줘" class="ai-rev-chip px-2 py-1 rounded-lg bg-white border border-orange-200/70 text-[11px] font-medium text-stone-600">✂️ 더 짧게</button>
+            <button data-rev-preset="편안한 내 말투(~했어, ~더라) 반말 구어체로 바꿔줘" class="ai-rev-chip px-2 py-1 rounded-lg bg-white border border-orange-200/70 text-[11px] font-medium text-stone-600">💬 편안한 말투</button>
+            <button data-rev-preset="담백한 기록체(~했다)로 깔끔하게 다듬어줘" class="ai-rev-chip px-2 py-1 rounded-lg bg-white border border-orange-200/70 text-[11px] font-medium text-stone-600">📝 담백하게</button>
+            <button data-rev-preset="과장 없이 장면과 감정이 살아나는 감성 에세이체로 다듬어줘" class="ai-rev-chip px-2 py-1 rounded-lg bg-white border border-orange-200/70 text-[11px] font-medium text-stone-600">✨ 감성 에세이</button>
+            <button data-rev-preset="시간과 사건 중심으로 한눈에 들어오는 핵심 메모형(• 항목 정리)으로 바꿔줘" class="ai-rev-chip px-2 py-1 rounded-lg bg-white border border-orange-200/70 text-[11px] font-medium text-stone-600">📌 핵심 메모형</button>
+          </div>
+          <div id="revision-error-msg" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 leading-relaxed"></div>
+        </div>
+
+        <div class="space-y-1.5">
+          <textarea id="editor-content" rows="8" placeholder="오늘 있었던 일을 자유롭게 적어보세요..." class="w-full p-4 bg-white border border-stone-200/90 rounded-2xl text-sm leading-relaxed text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#E06D53]/40 resize-none"></textarea>
+          <div id="manual-auto-tag-row" class="hidden flex justify-end">
+            <button id="btn-auto-extract-tags" class="text-xs font-semibold text-[#E06D53] inline-flex items-center gap-1">
+              <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+              <span>본문에서 인물·장소·기분·날씨 자동 추출</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Photos (up to 5, auto-compressed) -->
+        <div class="bg-white p-4 rounded-2xl border border-stone-200/80 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-stone-600">📷 사진 첨부 <span id="editor-photo-count" class="text-stone-400 font-medium">(0/5)</span></span>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#c95940] text-xs font-bold cursor-pointer transition">
+              <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+              <span>사진 추가</span>
+              <input id="input-editor-photos" type="file" accept="image/*" multiple class="hidden" />
+            </label>
+          </div>
+          <div id="editor-photos-grid" class="grid grid-cols-3 gap-2"></div>
+          <p class="text-[10px] text-stone-400">사진은 용량을 줄여 내 기기에 안전하게 자동 압축 저장됩니다.</p>
+        </div>
+
+        <!-- Tags -->
+        <div class="bg-white p-4 rounded-2xl border border-stone-200/80 space-y-3.5">
+          <div>
+            <label class="text-xs font-bold text-stone-600 block mb-1.5">👤 등장인물</label>
+            <div id="editor-people-list" class="flex flex-wrap gap-1.5 mb-2"></div>
+            <div class="flex gap-1.5">
+              <input id="input-add-person" type="text" placeholder="인물 추가" class="flex-1 px-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none" />
+              <button id="btn-add-person" class="px-3 py-1.5 rounded-xl bg-stone-200 text-xs font-semibold text-stone-700">추가</button>
+            </div>
+          </div>
+          <div class="border-t border-stone-100 pt-3">
+            <label class="text-xs font-bold text-stone-600 block mb-1.5">📍 장소</label>
+            <div id="editor-places-list" class="flex flex-wrap gap-1.5 mb-2"></div>
+            <div class="flex gap-1.5">
+              <input id="input-add-place" type="text" placeholder="장소 추가" class="flex-1 px-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none" />
+              <button id="btn-add-place" class="px-3 py-1.5 rounded-xl bg-stone-200 text-xs font-semibold text-stone-700">추가</button>
+            </div>
+          </div>
+        </div>
+
+        <details id="editor-transcript-box" class="hidden bg-stone-100/80 rounded-2xl p-3.5 border border-stone-200/70">
+          <summary class="text-xs font-bold text-stone-600 cursor-pointer">원본 음성 스크립트 보기</summary>
+          <p id="editor-raw-transcript" class="mt-2 text-xs text-stone-500 leading-relaxed whitespace-pre-wrap"></p>
+        </details>
+      </div>
+    </div>
+
+    <!-- ==================== DETAIL VIEW ==================== -->
+    <div id="view-detail" class="hidden flex-col flex-1 bg-[#FAF8F5] min-h-full">
+      <header class="sticky top-0 z-20 bg-[#FAF8F5]/95 backdrop-blur px-4 py-3.5 border-b border-stone-200/70 flex items-center justify-between">
+        <button id="btn-close-detail" aria-label="뒤로" class="p-2 rounded-full text-stone-600 hover:bg-stone-200/70">
+          <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        </button>
+        <span id="detail-date-title" class="text-sm font-bold text-stone-900"></span>
+        <div class="flex items-center gap-1">
+          <button id="btn-detail-important" aria-label="중요 토글" class="p-2 rounded-full hover:bg-stone-200/70">
+            <i data-lucide="star" class="w-5 h-5"></i>
+          </button>
+          <button id="btn-detail-edit" aria-label="수정" class="p-2 rounded-full text-stone-600 hover:bg-stone-200/70">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-detail-delete" aria-label="삭제" class="p-2 rounded-full text-rose-500 hover:bg-rose-50">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+      <div class="p-5 flex-1 overflow-y-auto space-y-4 pb-10">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <div id="detail-mood-pill" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold"></div>
+            <div id="detail-weather-pill" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200/70"></div>
+          </div>
+          <span id="detail-mode-badge" class="text-[11px] font-medium text-stone-500 bg-stone-200/70 px-2.5 py-1 rounded-full"></span>
+        </div>
+        <article class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-sm space-y-4">
+          <p id="detail-content" class="text-[15px] leading-7 text-stone-800 whitespace-pre-wrap"></p>
+          <div id="detail-photos-grid" class="hidden grid grid-cols-2 gap-2 pt-2 border-t border-stone-100"></div>
+        </article>
+        <div id="detail-tags-card" class="bg-white rounded-2xl p-4 border border-stone-200/80 space-y-3">
+          <div id="detail-people-wrap">
+            <div class="text-[11px] font-bold text-stone-400 mb-1.5">등장인물 (탭하여 모아보기)</div>
+            <div id="detail-people-chips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div id="detail-places-wrap">
+            <div class="text-[11px] font-bold text-stone-400 mb-1.5">장소 (탭하여 모아보기)</div>
+            <div id="detail-places-chips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+        <details id="detail-transcript-box" class="hidden bg-stone-100/90 rounded-2xl p-4 border border-stone-200/70">
+          <summary class="text-xs font-bold text-stone-600 cursor-pointer">🎤 내가 말한 원본 음성 기록</summary>
+          <p id="detail-raw-transcript" class="mt-2.5 text-xs text-stone-500 leading-relaxed whitespace-pre-wrap"></p>
+        </details>
+      </div>
+    </div>
+
+    <!-- ==================== SETTINGS VIEW (API KEY & BACKUP) ==================== -->
+    <div id="view-settings" class="hidden flex-col flex-1 bg-[#FAF8F5] min-h-full">
+      <header class="sticky top-0 z-20 bg-[#FAF8F5]/95 backdrop-blur px-4 py-3.5 border-b border-stone-200/70 flex items-center justify-between">
+        <button id="btn-close-settings" aria-label="뒤로" class="p-2 rounded-full text-stone-600 hover:bg-stone-200/70">
+          <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        </button>
+        <h2 class="text-sm font-bold text-stone-900">설정 · Gemini AI 연결</h2>
+        <div class="w-9"></div>
+      </header>
+
+      <div class="p-5 flex-1 overflow-y-auto space-y-5 pb-10">
+        <!-- Gemini API Key -->
+        <div class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-stone-900">✨ Gemini AI API 키</h3>
+            <span id="settings-api-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full"></span>
+          </div>
+          <p class="text-xs text-stone-500 leading-relaxed">
+            Google AI Studio에서 무료 발급받은 API 키를 입력하면 최신 Gemini AI 모델이 자동으로 연결되어 전후관계 정리, 구체적 묘사, 수정 요청을 처리합니다. 키는 내 휴대폰에만 저장됩니다.
+          </p>
+          <input id="input-gemini-key" type="password" placeholder="AQ... 또는 AIza... API 키 붙여넣기" class="w-full px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E06D53]/40" />
+          <div class="flex gap-2">
+            <button id="btn-save-api-key" class="flex-1 py-2.5 rounded-xl bg-[#E06D53] hover:bg-[#cf5f46] text-white text-xs font-bold transition">저장</button>
+            <button id="btn-test-api-key" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">연결 테스트</button>
+            <button id="btn-clear-api-key" class="px-3.5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 text-xs font-bold transition">삭제</button>
+          </div>
+          <div id="api-test-result" class="hidden text-xs rounded-xl px-3 py-2.5 leading-relaxed"></div>
+        </div>
+
+        <!-- Live Weather -->
+        <div class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-sm space-y-3">
+          <h3 class="text-sm font-bold text-stone-900">🌤️ 현재 위치 날씨 자동 연동</h3>
+          <p id="settings-weather-info" class="text-xs text-stone-500">위치 권한을 허용하면 오늘 일기 작성 시 현재 날씨가 자동으로 채워집니다.</p>
+          <button id="btn-refresh-weather" class="w-full py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold border border-sky-200 transition">현재 날씨 새로고침</button>
+        </div>
+
+        <!-- Backup & Restore -->
+        <div class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-sm space-y-3">
+          <h3 class="text-sm font-bold text-stone-900">💾 비공개 일기 백업 및 복원</h3>
+          <p class="text-xs text-stone-500">모든 일기는 외부 서버 없이 내 휴대폰에만 안전하게 보관됩니다. 기기 변경 시 JSON 파일로 백업하세요.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-export-json" class="py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold">JSON 백업 저장</button>
+            <label class="py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold text-center cursor-pointer">
+              백업 불러오기
+              <input id="input-import-json" type="file" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MONTH PICKER MODAL ==================== -->
+    <div id="modal-month-picker" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-4">
+      <div class="bg-white w-full max-w-[360px] rounded-3xl p-5 shadow-2xl border border-stone-200">
+        <div class="flex items-center justify-between mb-4">
+          <button id="picker-prev-year" class="p-1.5 rounded-full hover:bg-stone-100 text-stone-600"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+          <span id="picker-year-label" class="text-base font-bold text-stone-900"></span>
+          <button id="picker-next-year" class="p-1.5 rounded-full hover:bg-stone-100 text-stone-600"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+        </div>
+        <div id="picker-months-grid" class="grid grid-cols-4 gap-2"></div>
+        <button id="btn-close-month-picker" class="mt-4 w-full py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700">닫기</button>
+      </div>
+    </div>
+
+    <!-- ==================== DELETE CONFIRM MODAL ==================== -->
+    <div id="modal-photo-lightbox" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+      <button id="btn-close-lightbox" aria-label="닫기" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center text-lg font-bold">&times;</button>
+      <img id="lightbox-img" src="" alt="일기 사진" class="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl" />
+    </div>
+
+    <div id="modal-delete-confirm" class="hidden fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-[2px] flex items-center justify-center p-5">
+      <div class="bg-white w-full max-w-[320px] rounded-3xl p-5 shadow-2xl text-center space-y-4">
+        <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-500 mx-auto flex items-center justify-center"><i data-lucide="trash-2" class="w-6 h-6"></i></div>
+        <div>
+          <h3 class="text-base font-bold text-stone-900">이 일기를 삭제할까요?</h3>
+          <p class="text-xs text-stone-500 mt-1">삭제한 일기는 복구할 수 없어요.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="btn-cancel-delete" class="flex-1 py-2.5 rounded-xl bg-stone-100 text-xs font-bold text-stone-700">취소</button>
+          <button id="btn-confirm-delete" class="flex-1 py-2.5 rounded-xl bg-rose-500 text-xs font-bold text-white">삭제하기</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-stone-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap"></div>
+  </div>
+
+  <script>
+    // ==================== PWA REGISTRATION ====================
+    let deferredInstallPrompt = null;
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById('install-banner').classList.remove('hidden');
+    });
+
+    // ==================== CONSTANTS ====================
+    const MOODS = {
+      happy:   { id: 'happy',   label: '행복', emoji: '😊', bg: 'bg-amber-100',   text: 'text-amber-800',   ring: 'ring-amber-400' },
+      calm:    { id: 'calm',    label: '평온', emoji: '😌', bg: 'bg-emerald-100', text: 'text-emerald-800', ring: 'ring-emerald-400' },
+      neutral: { id: 'neutral', label: '보통', emoji: '😐', bg: 'bg-stone-200',   text: 'text-stone-700',   ring: 'ring-stone-400' },
+      tired:   { id: 'tired',   label: '피곤', emoji: '🥱', bg: 'bg-violet-100',  text: 'text-violet-800',  ring: 'ring-violet-400' },
+      sad:     { id: 'sad',     label: '슬픔', emoji: '😢', bg: 'bg-sky-100',     text: 'text-sky-800',     ring: 'ring-sky-400' },
+      angry:   { id: 'angry',   label: '화남', emoji: '😤', bg: 'bg-rose-100',    text: 'text-rose-800',    ring: 'ring-rose-400' }
+    };
+    const MOOD_LIST = Object.values(MOODS);
+
+    const WEATHERS = {
+      sunny:   { id: 'sunny',   label: '맑음',     emoji: '☀️' },
+      partly:  { id: 'partly',  label: '구름조금', emoji: '⛅' },
+      cloudy:  { id: 'cloudy',  label: '흐림',     emoji: '☁️' },
+      rain:    { id: 'rain',    label: '비',       emoji: '🌧️' },
+      snow:    { id: 'snow',    label: '눈',       emoji: '❄️' },
+      wind:    { id: 'wind',    label: '바람',     emoji: '💨' },
+      thunder: { id: 'thunder', label: '번개',     emoji: '⛈️' }
+    };
+    const WEATHER_LIST = Object.values(WEATHERS);
+
+    const STORAGE_KEY = 'malilgi_private_entries_v1';
+    const API_KEY_STORAGE = 'malilgi_gemini_api_key';
+
+    function getTodayStr() {
+      const now = new Date();
+      return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    }
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    const TODAY_STR = getTodayStr();
+    const NOW = new Date();
+
+    let state = {
+      entries: [],
+      apiKey: '',
+      serverAiReady: false,
+      liveWeather: 'sunny',
+      liveWeatherLabel: '',
+      viewYear: NOW.getFullYear(),
+      viewMonth: NOW.getMonth(),
+      selectedDate: TODAY_STR,
+      filterImportant: false,
+      filterMood: null,
+      searchQuery: '',
+      searchCategory: 'all',
+      activeView: 'home',
+      detailEntryId: null,
+      pickerYear: NOW.getFullYear(),
+      voiceTone: 'clean',
+      followup: { raw: '', questions: [], answers: {} },
+      isRecording: false,
+      isPaused: false,
+      recordSeconds: 0,
+      recordTimerId: null,
+      recognition: null,
+      editor: {
+        mode: 'voice_ai',
+        editingId: null,
+        date: TODAY_STR,
+        content: '',
+        rawTranscript: '',
+        mood: 'calm',
+        weather: 'sunny',
+        weatherSource: '',
+        isImportant: false,
+        people: [],
+        places: []
+      }
+    };
+
+    // ==================== STORAGE & LIVE WEATHER ====================
+    function loadStorage() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) state.entries = JSON.parse(saved) || [];
+        state.apiKey = sanitizeApiKey(localStorage.getItem(API_KEY_STORAGE) || '');
+      } catch (e) {}
+    }
+    function saveStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+        return true;
+      } catch (e) {
+        showToast('저장 공간이 부족해요. 사진을 조금 줄이거나 JSON 백업 후 정리해 주세요.');
+        return false;
+      }
+    }
+
+    function mapWmoToWeather(code, windSpeed) {
+      if (code >= 95) return 'thunder';
+      if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+      if (windSpeed >= 25) return 'wind';
+      if (code === 3 || code === 45 || code === 48) return 'cloudy';
+      if (code === 1 || code === 2) return 'partly';
+      return 'sunny';
+    }
+
+    function fetchLiveWeather(silent) {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude.toFixed(3)}&longitude=${longitude.toFixed(3)}&current=temperature_2m,weather_code,wind_speed_10m`;
+          const res = await fetch(url);
+          const data = await res.json();
+          if (data && data.current) {
+            const w = mapWmoToWeather(data.current.weather_code, data.current.wind_speed_10m || 0);
+            const temp = Math.round(data.current.temperature_2m);
+            state.liveWeather = w;
+            state.liveWeatherLabel = `${WEATHERS[w].emoji} ${WEATHERS[w].label} ${temp}°C`;
+            const pill = document.getElementById('live-weather-pill');
+            if (pill) pill.textContent = state.liveWeatherLabel;
+            const info = document.getElementById('settings-weather-info');
+            if (info) info.textContent = `현재 감지된 날씨: ${state.liveWeatherLabel}`;
+            if (!silent) showToast(`현재 날씨 업데이트: ${state.liveWeatherLabel}`);
+          }
+        } catch (e) {}
+      }, () => {}, { timeout: 6000 });
+    }
+
+    // ==================== UTILITIES ====================
+    function formatKoreanDate(dateStr) {
+      if (!dateStr) return '';
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      const days = ['일', '월', '화', '수', '목', '금', '토'];
+      return `${y}년 ${m}월 ${d}일 (${days[dt.getDay()]})`;
+    }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function highlightText(text, query) {
+      const safe = escapeHtml(text);
+      if (!query) return safe;
+      const escapedQ = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return safe.replace(new RegExp(`(${escapedQ})`, 'gi'), '<mark>$1</mark>');
+    }
+    function switchView(viewName) {
+      state.activeView = viewName;
+      ['home', 'search', 'voice', 'editor', 'detail', 'settings'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        el.classList.toggle('hidden', v !== viewName);
+        el.classList.toggle('flex', v === viewName);
+      });
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      lucide.createIcons();
+    }
+
+    // ==================== LOCAL FALLBACK + REAL GEMINI AI ENGINE ====================
+    function extractMetadataLocal(text, dateStr) {
+      const knownPeople = ['엄마', '아빠', '동생', '언니', '오빠', '형', '누나', '팀장님', '대리님', '과장님', '선배', '후배', '친구', '남자친구', '여자친구', '선생님'];
+      const knownPlaces = ['회사', '우리집', '집', '카페', '편의점', '헬스장', '공원', '지하철', '학교', '도서관', '병원', '마트', '식당', '레스토랑'];
+      const people = new Set(), places = new Set();
+      knownPeople.forEach(p => { if (text.includes(p)) people.add(p); });
+      knownPlaces.forEach(pl => { if (text.includes(pl)) places.add(pl); });
+      const nm = text.match(/([가-힣]{2,3})(?:이랑|랑|하고|와|과)\s*(?:만나|같이|밥|커피|이야기|수다|점심|저녁)/g);
+      if (nm) nm.forEach(m => {
+        const c = m.replace(/(?:이랑|랑|하고|와|과).*$/, '').trim();
+        if (c.length >= 2 && !['오늘', '내일', '어제', '친구', '사람'].includes(c)) people.add(c);
+      });
+      const pm = text.match(/([가-힣]{2,5}(?:역|카페|공원|식당|마트|서점|병원))/g);
+      if (pm) pm.forEach(p => places.add(p));
+
+      let mood = 'neutral';
+      if (/(행복|설렘|좋았|최고|웃었|뿌듯|신났|맛있|힐링|재밌|기분 좋)/.test(text)) mood = 'happy';
+      else if (/(평온|잔잔|편안|따뜻|포근|여유|산책|쉬었|푹 쉬)/.test(text)) mood = 'calm';
+      else if (/(화나|짜증|열받|어이없|예민|최악|답답|스트레스)/.test(text)) mood = 'angry';
+      else if (/(우울|슬프|허전|눈물|속상|외롭|그립)/.test(text)) mood = 'sad';
+      else if (/(피곤|야근|힘들|지쳤|졸려|진 빠|뻗음|바빴|정신없)/.test(text)) mood = 'tired';
+
+      let weather = dateStr === TODAY_STR ? state.liveWeather : 'partly';
+      let weatherSource = dateStr === TODAY_STR ? '기상 API 자동 입력' : '기본 날씨';
+      if (/(천둥|번개|폭풍|태풍)/.test(text)) { weather = 'thunder'; weatherSource = '발화에서 AI 감지'; }
+      else if (/(비\s*쏟아|비가|비\s*오|비\s*와서|소나기|우산|장마|빗줄기)/.test(text)) { weather = 'rain'; weatherSource = '발화에서 AI 감지'; }
+      else if (/(눈\s*오|눈이|함박눈|폭설|눈길)/.test(text)) { weather = 'snow'; weatherSource = '발화에서 AI 감지'; }
+      else if (/(강풍|바람이\s*세|바람\s*많이|쌀쌀|칼바람)/.test(text)) { weather = 'wind'; weatherSource = '발화에서 AI 감지'; }
+      else if (/(흐리|우중충|미세먼지|안개)/.test(text)) { weather = 'cloudy'; weatherSource = '발화에서 AI 감지'; }
+      else if (/(구름\s*조금|구름\s*많)/.test(text)) { weather = 'partly'; weatherSource = '발화에서 AI 감지'; }
+      else if (/(햇살|화창|맑아|맑은|쾌청)/.test(text)) { weather = 'sunny'; weatherSource = '발화에서 AI 감지'; }
+
+      return { people: Array.from(people).slice(0, 6), places: Array.from(places).slice(0, 6), mood, weather, weatherSource };
+    }
+
+    function sanitizeApiKey(raw) {
+      return (raw || '').replace(/[\s'"`]+/g, '').trim();
+    }
+
+    function formatGeminiError(status, detail) {
+      const d = (detail || '').trim();
+      const shortDetail = d ? ` [${d.slice(0, 120)}]` : '';
+      if (status === 400 || status === 401) {
+        return `인증 오류 (${status}): API 키를 인식하지 못했어요.${shortDetail}`;
+      }
+      if (status === 403) {
+        return `권한 오류 (403): 새 키라면 1~2분 뒤 다시 시도해 주세요.${shortDetail}`;
+      }
+      if (status === 429) {
+        return `사용량 초과 (429): 무료 호출 한도에 도달했어요. 1분 정도 뒤에 다시 시도해 주세요.`;
+      }
+      if (status === 404) {
+        return `모델을 찾을 수 없어요 (404).${shortDetail}`;
+      }
+      if (status === 0) {
+        return `네트워크 오류: 인터넷 연결이나 브라우저 차단을 확인해 주세요.${shortDetail}`;
+      }
+      return `Gemini 오류 (${status}):${shortDetail || ' 알 수 없는 오류가 발생했어요.'}`;
+    }
+
+    function isAiConnected() {
+      return !!(state.serverAiReady || state.apiKey);
+    }
+
+    async function checkServerAiStatus() {
+      try {
+        const res = await fetch('/.netlify/functions/gemini', { method: 'GET' });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          state.serverAiReady = !!data.configured;
+        }
+      } catch (e) {
+        state.serverAiReady = false;
+      }
+      const dot = document.getElementById('api-dot');
+      if (dot) dot.classList.toggle('hidden', !isAiConnected());
+    }
+
+    async function geminiRequest(payload, overrideKey) {
+      const explicitKey = overrideKey !== undefined ? sanitizeApiKey(overrideKey) : '';
+
+      // 1) If no manual override key was passed and server-side auto key is active, use Netlify Function proxy
+      if (!explicitKey && state.serverAiReady) {
+        let res;
+        try {
+          res = await fetch('/.netlify/functions/gemini', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ payload })
+          });
+        } catch (netErr) {
+          throw new Error(formatGeminiError(0, netErr.message));
+        }
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) return data;
+        throw new Error(formatGeminiError(res.status, data?.error?.message || res.statusText || ''));
+      }
+
+      // 2) Fallback: direct browser call using personal API key from Settings
+      const key = sanitizeApiKey(overrideKey !== undefined ? overrideKey : state.apiKey);
+      if (!key) throw new Error('API 키가 비어 있어요. 설정에서 먼저 저장해 주세요.');
+
+      const preferredModels = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-2.5-flash'];
+      const cachedModel = state.workingModel;
+      const models = cachedModel ? [cachedModel, ...preferredModels.filter(m => m !== cachedModel)] : [...preferredModels];
+      // Try header auth first (standard for AQ. keys), then query param fallback (avoids CORS preflight issues)
+      const authModes = ['header', 'query'];
+      let lastError = null;
+
+      for (const model of models) {
+        let modelNotFound = false;
+        for (const mode of authModes) {
+          const base = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+          const url = mode === 'query' ? `${base}?key=${encodeURIComponent(key)}` : base;
+          const headers = mode === 'header'
+            ? { 'Content-Type': 'application/json', 'x-goog-api-key': key }
+            : { 'Content-Type': 'application/json' };
+
+          let res;
+          try {
+            res = await fetch(url, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(payload)
+            });
+          } catch (netErr) {
+            lastError = new Error(formatGeminiError(0, netErr.message));
+            continue; // try next auth mode
+          }
+
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) { state.workingModel = model; return data; }
+
+          const errMsg = data?.error?.message || res.statusText || '';
+          lastError = new Error(formatGeminiError(res.status, errMsg));
+
+          if (res.status === 404) {
+            modelNotFound = true;
+            break; // try next model
+          }
+          if (res.status === 429) {
+            throw lastError; // rate limit won't be fixed by changing auth mode
+          }
+          // On 400/401/403, try next auth mode (query fallback) before giving up
+        }
+        if (!modelNotFound) {
+          throw lastError || new Error('Gemini 호출에 실패했어요.');
+        }
+      }
+      // Dynamic fallback: query Google's live model list for any active generateContent flash model
+      try {
+        const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+          headers: { 'x-goog-api-key': key }
+        });
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          const candidates = (listData.models || [])
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map(m => (m.name || '').replace(/^models\//, ''))
+            .filter(name => /gemini/i.test(name) && !/embedding|imagen|veo|tts|audio/i.test(name));
+          const flashFirst = [
+            ...candidates.filter(n => /flash/i.test(n)),
+            ...candidates.filter(n => !/flash/i.test(n))
+          ].filter(n => !models.includes(n));
+
+          for (const autoModel of flashFirst.slice(0, 3)) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${autoModel}:generateContent`;
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+              body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+              state.workingModel = autoModel;
+              return data;
+            }
+          }
+        }
+      } catch (e) {}
+
+      throw lastError || new Error('Gemini 호출에 실패했어요.');
+    }
+
+    const ANTI_AI_CLICHE_RULES = `
+[필수 편집 규칙 — 반드시 준수]
+1. 말버릇·추임새 제거 및 디테일 100% 보존: 습관적 추임새("그", "이제", "어쨌든", "약간", "뭐지", "근데")와 반복어는 걷어내되, 시간·숫자·사소한 행동 변화·솔직한 감정은 절대 빠뜨리거나 뭉뚱그리지 마세요.
+2. 문맥 기반 STT 오타 교정 및 환각 절대 금지: 소리 나는 대로 잘못 인식된 오타는 앞뒤 문맥으로 자연스럽게 교정하되, 사용자가 말하지 않은 사건·인물·장소·감정은 단 하나도 지어내지 마세요.
+3. 시간순·인과관계 재정렬: 뒤죽박죽 말한 내용도 시간 흐름(아침→낮→저녁)과 원인→결과 순서로 문단을 자연스럽게 재배치하세요.
+4. 'AI 작문 티' 완전 제거:
+   - 억지 교훈·다짐 마무리 절대 금지 ("앞으로도 소중한 하루를 보내야겠다", "많은 것을 배운 뜻깊은 하루였다", "보람찬 하루였다" 등 금지).
+   - 과한 감성 미사여구 절대 금지 ("따스한 햇살이 스며드는", "마음속 깊이 잔잔한 여운이 남았다" 등 금지).
+   - 보고서·번역투 금지 ("~하는 계기가 되었다", "전반적으로 긍정적인 경험이었다", "~라는 점에서 의미가 있었다" 등 금지).
+   - 할 말이 끝나면 억지 결론 없이 마지막 사건이나 기분에서 담백하게 마침표를 찍고, 사용자가 쓴 일상 어휘의 온도와 리듬을 자연스럽게 살리세요.`;
+
+    function getTonePromptSpec(tone) {
+      const specs = {
+        clean: '담백한 기록체(~했다 / ~였다): 감정 과장 없이 사실과 시간순 중심으로 깔끔하게 정돈된 한국어 일기체(1~2문단). 나중에 날짜별로 찾아보기 좋게 작성.',
+        casual: '편안한 내 말투(~했어 / ~더라 / ~같아): 사용자가 말한 반말·구어체 어미와 친근한 온도를 그대로 살리고, 추임새·오타·뒤섞인 순서만 매끄럽게 정돈(1~2문단).',
+        essay: '감성 에세이체(~였다 / ~한 기분이 들었다): 과장이나 억지 교훈 없이 그날의 장면, 분위기, 감정 흐름이 잘 떠오르도록 부드럽게 연결한 2문단 일기.',
+        memo: '핵심 메모형(항목 정리): 시간대·사건·특이사항별로 "• " 불릿을 붙여 1줄 1팩트로 한눈에 스캔하기 좋게 간결하게 정리.'
+      };
+      return specs[tone] || specs.clean;
+    }
+
+    async function callGeminiFollowupQuestions(rawText) {
+      if (!rawText || rawText.length > 320) return { needsFollowup: false, questions: [] };
+
+      const prompt = `당신은 '말일기' 앱의 다정한 일기 편집자입니다. 아래 사용자의 음성 일기 발화를 읽고, 일기를 더 생생하게 만들기 위해 구체적 디테일(기분, 이유, 구체적 메뉴/장소/반응 등)이 눈에 띄게 부족한 경우에만 1~2개의 짧은 보완 질문을 만들어 주세요.
+이미 충분히 구체적이면 needsFollowup을 false로 반환하세요.
+각 질문에는 사용자가 귀찮지 않게 원탭으로 고를 수 있도록 문맥상 자연스러운 선택지 3~4개를 추론해 포함하세요.
+
+반드시 아래 JSON 형식으로만 응답하세요:
+{
+  "needsFollowup": true 또는 false,
+  "questions": [
+    {
+      "question": "짧고 다정한 질문",
+      "options": ["추론 선택지1", "추론 선택지2", "추론 선택지3"]
+    }
+  ]
+}
+
+사용자 발화:
+"""
+${rawText}
+"""`;
+
+      const data = await geminiRequest({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.5 }
+      });
+      const rawJson = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/^```json\s*|```$/g, '').trim();
+      const parsed = JSON.parse(rawJson);
+      const qs = Array.isArray(parsed.questions)
+        ? parsed.questions
+            .filter(q => q && q.question && Array.isArray(q.options) && q.options.length > 0)
+            .slice(0, 2)
+        : [];
+      return { needsFollowup: !!parsed.needsFollowup && qs.length > 0, questions: qs };
+    }
+
+    async function callGeminiDiary(rawText, tone, dateStr, followupContext) {
+      const toneDesc = getTonePromptSpec(tone);
+      const extraBlock = followupContext
+        ? `\n\n[사용자가 추가로 선택한 보완 디테일]\n${followupContext}\n(위 보완 디테일도 자연스럽게 일기 본문에 녹여주세요.)`
+        : '';
+
+      const prompt = `당신은 '말일기' 앱의 유능한 일기 편집자입니다. 사용자가 음성으로 두서없이 말한 아래 하루 기록을 읽고, 아래 문체와 편집 규칙에 맞춰 한국어 일기를 작성하세요.
+
+[선택된 문체]
+${toneDesc}
+${ANTI_AI_CLICHE_RULES}
+
+반드시 아래 JSON 형식으로만 응답하세요:
+{
+  "content": "정리된 일기 본문",
+  "mood": "happy | calm | neutral | tired | sad | angry 중 하나",
+  "weather": "발화에 날씨 언급이 있으면 sunny | partly | cloudy | rain | snow | wind | thunder 중 하나, 언급이 없으면 null",
+  "people": ["등장인물 문자열 배열"],
+  "places": ["장소 문자열 배열"]
+}
+
+[사용자 발화]
+"""
+${rawText}
+"""${extraBlock}`;
+
+      const data = await geminiRequest({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.55 }
+      });
+      const rawJson = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/^```json\s*|```$/g, '').trim();
+      const parsed = JSON.parse(rawJson);
+
+      const validMood = MOODS[parsed.mood] ? parsed.mood : 'neutral';
+      let weather = dateStr === TODAY_STR ? state.liveWeather : 'partly';
+      let weatherSource = dateStr === TODAY_STR ? '기상 API 자동 입력' : '기본 날씨';
+      if (parsed.weather && WEATHERS[parsed.weather]) {
+        weather = parsed.weather;
+        weatherSource = '발화에서 AI 감지';
+      }
+      return {
+        content: parsed.content || rawText,
+        mood: validMood,
+        weather,
+        weatherSource,
+        people: Array.isArray(parsed.people) ? parsed.people : [],
+        places: Array.isArray(parsed.places) ? parsed.places : []
+      };
+    }
+
+    async function callGeminiRevision(currentContent, rawTranscript, instruction) {
+      const sourceBlock = rawTranscript
+        ? `[원본 음성 내용]\n${rawTranscript}\n\n`
+        : '';
+      const prompt = `아래 일기를 사용자의 수정 요청에 맞게 다시 작성해 주세요. 수정된 일기 본문만 깔끔하게 출력하세요.
+${ANTI_AI_CLICHE_RULES}
+
+${sourceBlock}[현재 일기 내용]
+${currentContent}
+
+[사용자 수정 요청]
+${instruction}`;
+
+      const data = await geminiRequest({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.6 }
+      });
+      return (data.candidates?.[0]?.content?.parts?.[0]?.text || currentContent).trim();
+    }
+
+    function compressPhotoFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('파일 읽기 실패'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('이미지 로드 실패'));
+          img.onload = () => {
+            const maxDim = 900;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+              else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.72));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function generateLocalDiary(rawText, tone, dateStr) {
+      const meta = extractMetadataLocal(rawText, dateStr);
+      const cleaned = rawText.trim()
+        .replace(/^(아\s*진짜|아\s*맞다|음+|어+|그니까|있잖아)\s*/g, '')
+        .trim();
+      const parts = cleaned.split(/(?:[.!?]+|\n+|그리고|근데|그런데|그래서|결국)/).map(s => s.trim()).filter(s => s.length > 1);
+      const polished = parts.map(s => {
+        let l = s.replace(/(했어|했음|함|갔어|갔음|먹었어|먹음|봤어|봤음|있었어|있음|됨|였어|이었어)$/, (m) => ({
+          '했어':'했다','했음':'했다','함':'했다','갔어':'갔다','갔음':'갔다','먹었어':'먹었다','먹음':'먹었다',
+          '봤어':'보았다','봤음':'보았다','있었어':'있었다','있음':'있었다','됨':'되었다','였어':'였다','이었어':'이었다'
+        }[m] || m));
+        if (!/[.!?]$/.test(l)) l += '.';
+        return l;
+      });
+      let body = polished.join(' ');
+      if (tone === 'vivid' && polished.length >= 2) {
+        const half = Math.ceil(polished.length / 2);
+        body = polished.slice(0, half).join(' ') + '\n\n' + polished.slice(half).join(' ');
+      }
+      return { content: body || rawText, ...meta };
+    }
+
+    // ==================== RENDER: HOME ====================
+    function renderHome() {
+      document.getElementById('api-dot').classList.toggle('hidden', !isAiConnected());
+      renderMoodFilters();
+      renderCalendar();
+      renderSelectedDayEntries();
+      lucide.createIcons();
+    }
+
+    function renderMoodFilters() {
+      const container = document.getElementById('mood-filter-container');
+      container.innerHTML = MOOD_LIST.map(m => {
+        const active = state.filterMood === m.id;
+        return `<button data-mood-filter="${m.id}" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition ${
+          active ? `${m.bg} ${m.text} border-transparent ring-2 ${m.ring}` : 'bg-white border-stone-200 text-stone-600'
+        }"><span>${m.emoji}</span><span>${m.label}</span></button>`;
+      }).join('');
+      container.querySelectorAll('[data-mood-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.filterMood = state.filterMood === btn.dataset.moodFilter ? null : btn.dataset.moodFilter;
+          renderHome();
+        });
+      });
+      const impBtn = document.getElementById('filter-important');
+      impBtn.className = state.filterImportant
+        ? 'shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition bg-amber-100 border-amber-300 text-amber-900 ring-2 ring-amber-300/70'
+        : 'shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition bg-white border-stone-200 text-stone-600';
+    }
+
+    function renderCalendar() {
+      const { viewYear, viewMonth, selectedDate, filterImportant, filterMood } = state;
+      document.getElementById('current-month-label').textContent = `${viewYear}년 ${viewMonth + 1}월`;
+      const prefix = `${viewYear}-${pad2(viewMonth + 1)}-`;
+      const monthEntries = state.entries.filter(e => e.date.startsWith(prefix));
+      const hasFilter = filterImportant || !!filterMood;
+
+      const byDate = {};
+      monthEntries.forEach(e => { (byDate[e.date] = byDate[e.date] || []).push(e); });
+
+      const statusBar = document.getElementById('filter-status-bar');
+      if (hasFilter) {
+        const matched = monthEntries.filter(e => (!filterImportant || e.isImportant) && (!filterMood || e.mood === filterMood));
+        const parts = [];
+        if (filterImportant) parts.push('★ 중요');
+        if (filterMood) parts.push(`${MOODS[filterMood].emoji} ${MOODS[filterMood].label}`);
+        document.getElementById('filter-status-text').textContent = `${parts.join(' · ')} 필터 (${matched.length}건)`;
+        statusBar.classList.remove('hidden');
+      } else statusBar.classList.add('hidden');
+
+      const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      let html = '';
+      for (let i = 0; i < firstDay; i++) html += `<div class="h-12"></div>`;
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${viewYear}-${pad2(viewMonth + 1)}-${pad2(day)}`;
+        const dayEntries = byDate[dateStr] || [];
+        const isSelected = dateStr === selectedDate;
+        const isToday = dateStr === TODAY_STR;
+        const matching = dayEntries.filter(e => (!filterImportant || e.isImportant) && (!filterMood || e.mood === filterMood));
+        const rep = matching.find(e => e.isImportant) || matching[0] || dayEntries[0];
+        const hasImp = matching.some(e => e.isImportant) || (!hasFilter && dayEntries.some(e => e.isImportant));
+        const dimmed = hasFilter && matching.length === 0;
+
+        let circleContent = `<span class="text-xs font-medium ${isToday ? 'text-[#E06D53] font-bold' : 'text-stone-700'}">${day}</span>`;
+        let circleClass = `w-9 h-9 rounded-full flex items-center justify-center relative mx-auto ${isToday ? 'border-2 border-[#E06D53]/70' : ''}`;
+        if (rep && !dimmed) {
+          const m = MOODS[rep.mood] || MOODS.neutral;
+          circleClass = `w-9 h-9 rounded-full flex items-center justify-center relative mx-auto ${m.bg} ${isToday ? 'ring-2 ring-[#E06D53]' : ''}`;
+          circleContent = `<span class="text-base leading-none">${m.emoji}</span>`;
+        } else if (rep && dimmed) {
+          circleClass = `w-9 h-9 rounded-full flex items-center justify-center relative mx-auto bg-stone-100`;
+          circleContent = `<span class="text-xs text-stone-400">${day}</span>`;
+        }
+        const starBadge = (hasImp && !dimmed) ? `<span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-white text-[9px] flex items-center justify-center shadow-sm font-bold">★</span>` : '';
+        const countDot = (dayEntries.length > 1 && !dimmed) ? `<span class="absolute -bottom-0.5 right-0 text-[9px] font-bold bg-stone-800 text-white rounded-full px-1 leading-tight">${dayEntries.length}</span>` : '';
+        html += `<button data-cal-date="${dateStr}" class="cal-day-btn flex flex-col items-center py-0.5 rounded-2xl ${isSelected ? 'bg-stone-100 ring-2 ring-stone-800/80' : ''} ${dimmed ? 'opacity-35' : ''}"><div class="${circleClass}">${circleContent}${starBadge}${countDot}</div><span class="text-[10px] mt-0.5 leading-none ${rep && !dimmed ? 'text-stone-500 font-medium' : 'text-transparent'}">${day}</span></button>`;
+      }
+      const grid = document.getElementById('calendar-grid');
+      grid.innerHTML = html;
+      grid.querySelectorAll('[data-cal-date]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDate = btn.dataset.calDate;
+          renderCalendar();
+          renderSelectedDayEntries();
+          lucide.createIcons();
+        });
+      });
+
+      document.getElementById('month-entry-count').textContent = `이번 달 ${monthEntries.length}개`;
+      document.getElementById('month-important-count').innerHTML = `<i data-lucide="star" class="w-3.5 h-3.5 fill-amber-400 text-amber-500"></i><span>중요 ${monthEntries.filter(e => e.isImportant).length}</span>`;
+    }
+
+    function renderSelectedDayEntries() {
+      document.getElementById('selected-date-heading').textContent = formatKoreanDate(state.selectedDate);
+      const container = document.getElementById('selected-day-entries');
+      let entries = state.entries.filter(e => e.date === state.selectedDate);
+      if (state.filterImportant) entries = entries.filter(e => e.isImportant);
+      if (state.filterMood) entries = entries.filter(e => e.mood === state.filterMood);
+
+      if (entries.length === 0) {
+        container.innerHTML = `<div class="bg-white/80 border border-dashed border-stone-300 rounded-3xl p-6 text-center space-y-2"><div class="text-2xl">🎙️</div><p class="text-sm font-semibold text-stone-700">이 날 작성된 일기가 아직 없어요</p><p class="text-xs text-stone-400">아래 '말로 일기 쓰기' 버튼으로 하루를 편하게 남겨보세요.</p></div>`;
+        return;
+      }
+      container.innerHTML = entries.map(e => renderEntryCard(e, '')).join('');
+      attachEntryCardListeners(container);
+    }
+
+    function renderEntryCard(entry, highlightQ) {
+      const m = MOODS[entry.mood] || MOODS.neutral;
+      const w = WEATHERS[entry.weather] || WEATHERS.sunny;
+      const pChips = (entry.people || []).map(p => `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 text-[11px] font-medium">👤 ${highlightText(p, highlightQ)}</span>`).join('');
+      const plChips = (entry.places || []).map(p => `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-50 text-[#c95940] text-[11px] font-medium">📍 ${highlightText(p, highlightQ)}</span>`).join('');
+      return `
+        <div data-open-entry="${entry.id}" class="cursor-pointer bg-white rounded-3xl p-4 border border-stone-200/80 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold ${m.bg} ${m.text}">${m.emoji} ${m.label}</span>
+              <span class="inline-flex items-center gap-0.5 px-2 py-1 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-800">${w.emoji} ${w.label}</span>
+              <span class="text-xs font-semibold text-stone-400">${entry.date}</span>
+            </div>
+            <button data-toggle-star="${entry.id}" aria-label="중요 토글" class="p-1 rounded-full">
+              <i data-lucide="star" class="w-4 h-4 ${entry.isImportant ? 'fill-amber-400 text-amber-500' : 'text-stone-300'}"></i>
+            </button>
+          </div>
+          <p class="text-sm text-stone-700 leading-relaxed line-clamp-3">${highlightText(entry.content, highlightQ)}</p>
+          ${(pChips || plChips) ? `<div class="flex flex-wrap gap-1.5 pt-0.5">${pChips}${plChips}</div>` : ''}
+        </div>`;
+    }
+
+    function attachEntryCardListeners(container) {
+      container.querySelectorAll('[data-toggle-star]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const entry = state.entries.find(e => e.id === btn.dataset.toggleStar);
+          if (entry) {
+            entry.isImportant = !entry.isImportant;
+            saveStorage();
+            showToast(entry.isImportant ? '중요 일기로 표시했어요 ★' : '중요 표시를 해제했어요');
+            if (state.activeView === 'home') renderHome();
+            else if (state.activeView === 'search') renderSearch();
+          }
+        });
+      });
+      container.querySelectorAll('[data-open-entry]').forEach(card => {
+        card.addEventListener('click', () => openDetailView(card.dataset.openEntry));
+      });
+      lucide.createIcons();
+    }
+
+    // ==================== SEARCH VIEW ====================
+    function renderSearch() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const cat = state.searchCategory;
+      document.querySelectorAll('.search-cat-btn').forEach(btn => {
+        const active = btn.dataset.searchCat === cat;
+        btn.className = `search-cat-btn px-3 py-1.5 rounded-full text-xs font-semibold transition ${active ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600'}`;
+      });
+      document.getElementById('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
+
+      const peopleMap = {}, placesMap = {};
+      state.entries.forEach(e => {
+        (e.people || []).forEach(p => peopleMap[p] = (peopleMap[p] || 0) + 1);
+        (e.places || []).forEach(p => placesMap[p] = (placesMap[p] || 0) + 1);
+      });
+      const sugBox = document.getElementById('search-suggestions');
+      sugBox.classList.toggle('hidden', !!q);
+
+      const topPeople = Object.entries(peopleMap).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const topPlaces = Object.entries(placesMap).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      document.getElementById('popular-people-chips').innerHTML = topPeople.length
+        ? topPeople.map(([n, c]) => `<button data-quick-tag="${escapeHtml(n)}" data-quick-cat="people" class="px-3 py-1.5 rounded-full bg-white border border-stone-200 text-xs font-semibold text-stone-700">👤 ${escapeHtml(n)} <span class="text-stone-400">${c}</span></button>`).join('')
+        : '<span class="text-xs text-stone-400">아직 등록된 인물이 없어요</span>';
+      document.getElementById('popular-places-chips').innerHTML = topPlaces.length
+        ? topPlaces.map(([n, c]) => `<button data-quick-tag="${escapeHtml(n)}" data-quick-cat="places" class="px-3 py-1.5 rounded-full bg-white border border-stone-200 text-xs font-semibold text-stone-700">📍 ${escapeHtml(n)} <span class="text-stone-400">${c}</span></button>`).join('')
+        : '<span class="text-xs text-stone-400">아직 등록된 장소가 없어요</span>';
+
+      sugBox.querySelectorAll('[data-quick-tag]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.searchQuery = btn.dataset.quickTag;
+          state.searchCategory = btn.dataset.quickCat;
+          document.getElementById('search-input').value = state.searchQuery;
+          renderSearch();
+        });
+      });
+
+      const results = state.entries.filter(e => {
+        if (cat === 'important' && !e.isImportant) return false;
+        if (!q) return true;
+        const inP = (e.people || []).some(p => p.toLowerCase().includes(q));
+        const inPl = (e.places || []).some(p => p.toLowerCase().includes(q));
+        const inC = e.content.toLowerCase().includes(q) || (e.rawTranscript || '').toLowerCase().includes(q);
+        if (cat === 'people') return inP;
+        if (cat === 'places') return inPl;
+        return inP || inPl || inC;
+      }).sort((a, b) => b.date.localeCompare(a.date));
+
+      document.getElementById('search-results-heading').textContent = q ? `'${state.searchQuery}' 검색 결과` : (cat === 'important' ? '중요 일기' : '최근 일기');
+      document.getElementById('search-results-count').textContent = `${results.length}건`;
+      const listEl = document.getElementById('search-results-list');
+      if (results.length === 0) {
+        listEl.innerHTML = `<div class="bg-white rounded-3xl p-8 text-center border border-stone-200/70"><div class="text-2xl mb-2">🧐</div><p class="text-sm font-semibold text-stone-700">일치하는 일기가 없어요</p></div>`;
+      } else {
+        listEl.innerHTML = results.map(e => renderEntryCard(e, state.searchQuery.trim())).join('');
+        attachEntryCardListeners(listEl);
+      }
+    }
+
+    // ==================== VOICE VIEW (REAL ANDROID CHROME STT) ====================
+    function openVoiceView() {
+      stopRecording(true);
+      document.getElementById('voice-date-subtitle').textContent = formatKoreanDate(state.selectedDate);
+      document.getElementById('voice-transcript-input').value = '';
+      document.getElementById('voice-step-record').classList.remove('hidden');
+      document.getElementById('voice-step-followup').classList.add('hidden');
+      document.getElementById('voice-step-loading').classList.add('hidden');
+      state.followup = { raw: '', questions: [], answers: {} };
+      document.getElementById('record-status-label').textContent = '버튼을 눌러 녹음 시작';
+      document.getElementById('record-timer').textContent = '00:00 / 05:00';
+      const pill = document.getElementById('voice-ai-status-pill');
+      if (isAiConnected()) {
+        pill.textContent = state.serverAiReady ? '자동 연결됨 ✨' : 'Gemini 연결됨';
+        pill.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-emerald-100 text-emerald-800';
+      } else {
+        pill.textContent = '기본 모드';
+        pill.className = 'text-[10px] font-bold px-2 py-1 rounded-full bg-stone-200 text-stone-600';
+      }
+      updateToneButtons();
+      switchView('voice');
+    }
+
+    function updateToneButtons() {
+      document.querySelectorAll('.tone-btn').forEach(btn => {
+        const active = btn.dataset.tone === state.voiceTone;
+        btn.className = `tone-btn px-3 py-2 rounded-xl text-left transition border ${active ? 'bg-[#E06D53] text-white border-[#E06D53] shadow-sm' : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'}`;
+      });
+    }
+
+    function startSpeechRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        document.getElementById('speech-support-hint').textContent = 'Chrome 브라우저에서 열면 실시간 음성 인식이 동작합니다.';
+        stopRecording(true);
+        return;
+      }
+      try {
+        const rec = new SpeechRec();
+        rec.lang = 'ko-KR';
+        rec.continuous = true;
+        rec.interimResults = true;
+        const textarea = document.getElementById('voice-transcript-input');
+        let finalizedText = textarea.value ? textarea.value.trim() + ' ' : '';
+
+        rec.onresult = (event) => {
+          let interim = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const chunk = event.results[i][0].transcript;
+            if (event.results[i].isFinal) finalizedText += chunk + ' ';
+            else interim += chunk;
+          }
+          textarea.value = (finalizedText + interim).trimStart();
+          textarea.scrollTop = textarea.scrollHeight;
+        };
+        rec.onerror = (event) => {
+          const err = event && event.error ? event.error : '';
+          if (err === 'no-speech') return;
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            document.getElementById('speech-support-hint').textContent = '마이크 권한을 허용해 주세요 (주소창 자물쇠 아이콘 > 권한 > 마이크 허용).';
+            stopRecording(true);
+          }
+        };
+        rec.onend = () => {
+          if (state.isRecording && !state.isPaused) {
+            try { rec.start(); } catch (e) {}
+          }
+        };
+        rec.start();
+        state.recognition = rec;
+      } catch (e) {
+        stopRecording(true);
+      }
+    }
+
+    function startRecording() {
+      state.isRecording = true;
+      state.isPaused = false;
+      state.recordSeconds = 0;
+      document.getElementById('mic-pulse').classList.remove('hidden');
+      document.getElementById('waveform').classList.add('wave-active');
+      document.getElementById('btn-pause-record').classList.remove('hidden');
+      document.getElementById('pause-spacer').classList.remove('hidden');
+      document.getElementById('btn-pause-record').innerHTML = '<i data-lucide="pause" class="w-5 h-5"></i>';
+      document.getElementById('record-status-label').textContent = '듣고 있어요... 편하게 말해보세요';
+      document.getElementById('record-timer').textContent = '00:00 / 05:00';
+      document.getElementById('btn-toggle-record').innerHTML = '<i data-lucide="square" class="w-7 h-7 fill-white"></i>';
+      lucide.createIcons();
+
+      clearInterval(state.recordTimerId);
+      state.recordTimerId = setInterval(() => {
+        if (state.isPaused) return;
+        state.recordSeconds++;
+        document.getElementById('record-timer').textContent = `${pad2(Math.floor(state.recordSeconds / 60))}:${pad2(state.recordSeconds % 60)} / 05:00`;
+        if (state.recordSeconds >= 300) {
+          stopRecording(false);
+          showToast('최대 녹음 시간(5분)에 도달해 녹음을 마쳤어요');
+        }
+      }, 1000);
+      startSpeechRecognition();
+    }
+
+    function togglePauseRecording() {
+      if (!state.isRecording) return;
+      state.isPaused = !state.isPaused;
+      if (state.isPaused) {
+        if (state.recognition) { try { state.recognition.stop(); } catch (e) {} state.recognition = null; }
+        document.getElementById('mic-pulse').classList.add('hidden');
+        document.getElementById('waveform').classList.remove('wave-active');
+        document.getElementById('record-status-label').textContent = '녹음 일시정지됨 (재개하려면 ▶)';
+        document.getElementById('btn-pause-record').innerHTML = '<i data-lucide="play" class="w-5 h-5 fill-stone-700"></i>';
+      } else {
+        document.getElementById('mic-pulse').classList.remove('hidden');
+        document.getElementById('waveform').classList.add('wave-active');
+        document.getElementById('record-status-label').textContent = '다시 듣고 있어요...';
+        document.getElementById('btn-pause-record').innerHTML = '<i data-lucide="pause" class="w-5 h-5"></i>';
+        startSpeechRecognition();
+      }
+      lucide.createIcons();
+    }
+
+    function stopRecording(silent) {
+      const wasRecording = state.isRecording && !silent;
+      state.isRecording = false;
+      state.isPaused = false;
+      clearInterval(state.recordTimerId);
+      if (state.recognition) { try { state.recognition.stop(); } catch (e) {} state.recognition = null; }
+      document.getElementById('mic-pulse').classList.add('hidden');
+      document.getElementById('waveform').classList.remove('wave-active');
+      document.getElementById('btn-pause-record').classList.add('hidden');
+      document.getElementById('pause-spacer').classList.add('hidden');
+      document.getElementById('record-status-label').textContent = '버튼을 눌러 녹음 시작';
+      document.getElementById('btn-toggle-record').innerHTML = '<i data-lucide="mic" class="w-8 h-8"></i>';
+      lucide.createIcons();
+      if (wasRecording) showToast('녹음 완료! 아래 오타를 확인 후 눌러주세요');
+    }
+
+    function renderFollowupQuestions() {
+      const container = document.getElementById('followup-questions-list');
+      const qs = state.followup.questions || [];
+      container.innerHTML = qs.map((q, idx) => {
+        const ans = state.followup.answers[idx] || { selected: [], custom: '' };
+        const chipsHtml = (q.options || []).map((opt) => {
+          const isSel = ans.selected.includes(opt);
+          const cls = isSel
+            ? 'bg-[#E06D53] text-white border-[#E06D53] font-bold'
+            : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-orange-50 font-medium';
+          return `<button type="button" data-qidx="${idx}" data-opt="${escapeHtml(opt)}" class="followup-opt-btn px-3 py-1.5 rounded-xl text-xs border transition ${cls}">${escapeHtml(opt)}</button>`;
+        }).join('');
+        return `
+          <div class="bg-stone-50/70 rounded-2xl p-3.5 border border-stone-200/70 space-y-2.5">
+            <div class="text-xs font-bold text-stone-800">Q${idx + 1}. ${escapeHtml(q.question)}</div>
+            <div class="flex flex-wrap gap-1.5">${chipsHtml}</div>
+            <input type="text" data-qidx="${idx}" value="${escapeHtml(ans.custom || '')}" placeholder="직접 입력하기 (선택)" class="followup-custom-input w-full px-3 py-2 bg-white border border-stone-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#E06D53]/40" />
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.followup-opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.qidx);
+          const opt = btn.dataset.opt;
+          if (!state.followup.answers[idx]) state.followup.answers[idx] = { selected: [], custom: '' };
+          const arr = state.followup.answers[idx].selected;
+          const pos = arr.indexOf(opt);
+          if (pos >= 0) arr.splice(pos, 1);
+          else arr.push(opt);
+          renderFollowupQuestions();
+        });
+      });
+
+      container.querySelectorAll('.followup-custom-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const idx = Number(inp.dataset.qidx);
+          if (!state.followup.answers[idx]) state.followup.answers[idx] = { selected: [], custom: '' };
+          state.followup.answers[idx].custom = inp.value;
+        });
+      });
+    }
+
+    async function triggerAIGeneration() {
+      stopRecording(true);
+      const raw = document.getElementById('voice-transcript-input').value.trim();
+      if (!raw) { showToast('먼저 말하거나 텍스트를 입력해 주세요'); return; }
+
+      state.followup = { raw, questions: [], answers: {} };
+      document.getElementById('voice-step-record').classList.add('hidden');
+      document.getElementById('voice-step-followup').classList.add('hidden');
+      document.getElementById('voice-step-loading').classList.remove('hidden');
+
+      if (isAiConnected()) {
+        document.getElementById('ai-loading-title').textContent = '말한 내용을 살피고 있어요';
+        document.getElementById('ai-loading-sub').textContent = '보완할 디테일이 있는지 확인하는 중...';
+        try {
+          const check = await callGeminiFollowupQuestions(raw);
+          if (check.needsFollowup && check.questions.length > 0) {
+            state.followup.questions = check.questions;
+            renderFollowupQuestions();
+            document.getElementById('voice-step-loading').classList.add('hidden');
+            document.getElementById('voice-step-followup').classList.remove('hidden');
+            lucide.createIcons();
+            return;
+          }
+        } catch (e) {}
+      }
+
+      await finalizeAIGeneration(raw, '');
+    }
+
+    async function finalizeAIGeneration(raw, followupContext) {
+      document.getElementById('voice-step-record').classList.add('hidden');
+      document.getElementById('voice-step-followup').classList.add('hidden');
+      document.getElementById('voice-step-loading').classList.remove('hidden');
+      document.getElementById('ai-loading-title').textContent = 'AI가 편집자처럼 일기를 다듬고 있어요';
+      document.getElementById('ai-loading-sub').textContent = '시간순·인과관계 정리 및 인물·장소·기분·날씨 추출 중...';
+
+      try {
+        let result;
+        if (isAiConnected()) {
+          result = await callGeminiDiary(raw, state.voiceTone, state.selectedDate, followupContext);
+        } else {
+          await new Promise(r => setTimeout(r, 700));
+          result = generateLocalDiary(raw, state.voiceTone, state.selectedDate);
+        }
+        openEditorView({
+          mode: 'voice_ai',
+          editingId: null,
+          date: state.selectedDate,
+          content: result.content,
+          rawTranscript: raw,
+          mood: result.mood,
+          weather: result.weather,
+          weatherSource: result.weatherSource,
+          isImportant: false,
+          people: result.people,
+          places: result.places,
+          photos: []
+        });
+      } catch (err) {
+        showToast(err.message || 'Gemini 호출 오류로 기본 정리로 전환했어요');
+        const fallback = generateLocalDiary(raw, state.voiceTone, state.selectedDate);
+        openEditorView({
+          mode: 'voice_ai',
+          editingId: null,
+          date: state.selectedDate,
+          content: fallback.content,
+          rawTranscript: raw,
+          mood: fallback.mood,
+          weather: fallback.weather,
+          weatherSource: fallback.weatherSource,
+          isImportant: false,
+          people: fallback.people,
+          places: fallback.places,
+          photos: []
+        });
+      }
+    }
+
+    // ==================== EDITOR VIEW ====================
+    function openEditorView(config) {
+      const targetDate = config.date || state.selectedDate;
+      state.editor = {
+        mode: config.mode || 'manual_text',
+        editingId: config.editingId || null,
+        date: targetDate,
+        content: config.content || '',
+        rawTranscript: config.rawTranscript || '',
+        mood: config.mood || 'calm',
+        weather: config.weather || (targetDate === TODAY_STR ? state.liveWeather : 'partly'),
+        weatherSource: config.weatherSource || (targetDate === TODAY_STR ? '기상 API 자동 입력' : '원탭 선택'),
+        isImportant: !!config.isImportant,
+        people: [...(config.people || [])],
+        places: [...(config.places || [])],
+        photos: [...(config.photos || [])]
+      };
+      document.getElementById('editor-header-title').textContent = config.editingId ? '일기 수정' : (config.mode === 'voice_ai' ? 'AI 일기 확인 및 저장' : '직접 일기 쓰기');
+      document.getElementById('editor-date').value = state.editor.date;
+      document.getElementById('editor-content').value = state.editor.content;
+      document.getElementById('ai-revision-input').value = '';
+
+      const isVoice = state.editor.mode === 'voice_ai' && state.editor.rawTranscript;
+      document.getElementById('editor-ai-bar').classList.toggle('hidden', !(isVoice || isAiConnected()));
+      document.getElementById('manual-auto-tag-row').classList.toggle('hidden', !!isVoice);
+      document.getElementById('editor-transcript-box').classList.toggle('hidden', !isVoice);
+      const revErrEl = document.getElementById('revision-error-msg');
+      if (revErrEl) { revErrEl.textContent = ''; revErrEl.classList.add('hidden'); }
+      if (isVoice) document.getElementById('editor-raw-transcript').textContent = state.editor.rawTranscript;
+
+      renderEditorControls();
+      switchView('editor');
+    }
+
+    function renderEditorControls() {
+      const impBtn = document.getElementById('editor-important-btn');
+      impBtn.className = state.editor.isImportant
+        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border bg-amber-100 border-amber-300 text-amber-900'
+        : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-stone-50 border-stone-200 text-stone-500';
+      impBtn.innerHTML = `<i data-lucide="star" class="w-4 h-4 ${state.editor.isImportant ? 'fill-amber-400 text-amber-500' : ''}"></i><span>${state.editor.isImportant ? '중요 표시됨' : '중요 표시'}</span>`;
+
+      const am = MOODS[state.editor.mood] || MOODS.calm;
+      document.getElementById('editor-mood-badge').textContent = `${am.emoji} ${am.label}`;
+      const mPicker = document.getElementById('editor-mood-picker');
+      mPicker.innerHTML = MOOD_LIST.map(m => `<button data-pick-mood="${m.id}" class="flex flex-col items-center py-2 rounded-2xl border ${m.id === state.editor.mood ? `${m.bg} border-transparent ring-2 ${m.ring}` : 'bg-stone-50 border-stone-200/70'}"><span class="text-xl leading-none">${m.emoji}</span><span class="text-[10px] font-semibold mt-1 ${m.id === state.editor.mood ? m.text : 'text-stone-500'}">${m.label}</span></button>`).join('');
+      mPicker.querySelectorAll('[data-pick-mood]').forEach(b => b.addEventListener('click', () => { state.editor.mood = b.dataset.pickMood; renderEditorControls(); }));
+
+      const aw = WEATHERS[state.editor.weather] || WEATHERS.sunny;
+      document.getElementById('editor-weather-badge').textContent = `${aw.emoji} ${aw.label}`;
+      const srcEl = document.getElementById('editor-weather-source');
+      srcEl.textContent = state.editor.weatherSource || '';
+      srcEl.classList.toggle('hidden', !state.editor.weatherSource);
+      const wPicker = document.getElementById('editor-weather-picker');
+      wPicker.innerHTML = WEATHER_LIST.map(w => `<button data-pick-weather="${w.id}" class="flex flex-col items-center py-1.5 px-0.5 rounded-xl border ${w.id === state.editor.weather ? 'bg-sky-100 border-transparent ring-2 ring-sky-400' : 'bg-stone-50 border-stone-200/70'}"><span class="text-lg leading-none">${w.emoji}</span><span class="text-[9px] font-semibold mt-1 leading-tight ${w.id === state.editor.weather ? 'text-sky-900' : 'text-stone-500'}">${w.label}</span></button>`).join('');
+      wPicker.querySelectorAll('[data-pick-weather]').forEach(b => b.addEventListener('click', () => { state.editor.weather = b.dataset.pickWeather; state.editor.weatherSource = '직접 선택'; renderEditorControls(); }));
+
+      const pEl = document.getElementById('editor-people-list');
+      pEl.innerHTML = state.editor.people.length ? state.editor.people.map((p, i) => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-semibold">${escapeHtml(p)} <button data-rm-person="${i}" class="text-stone-400">&times;</button></span>`).join('') : '<span class="text-[11px] text-stone-400">추출된 인물이 없어요</span>';
+      pEl.querySelectorAll('[data-rm-person]').forEach(b => b.addEventListener('click', () => { state.editor.people.splice(Number(b.dataset.rmPerson), 1); renderEditorControls(); }));
+
+      const plEl = document.getElementById('editor-places-list');
+      plEl.innerHTML = state.editor.places.length ? state.editor.places.map((p, i) => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-50 text-[#c95940] text-xs font-semibold">${escapeHtml(p)} <button data-rm-place="${i}" class="text-orange-300">&times;</button></span>`).join('') : '<span class="text-[11px] text-stone-400">추출된 장소가 없어요</span>';
+      plEl.querySelectorAll('[data-rm-place]').forEach(b => b.addEventListener('click', () => { state.editor.places.splice(Number(b.dataset.rmPlace), 1); renderEditorControls(); }));
+
+      const photos = state.editor.photos || [];
+      document.getElementById('editor-photo-count').textContent = `(${photos.length}/5)`;
+      const phGrid = document.getElementById('editor-photos-grid');
+      if (photos.length === 0) {
+        phGrid.innerHTML = '';
+        phGrid.classList.add('hidden');
+      } else {
+        phGrid.classList.remove('hidden');
+        phGrid.innerHTML = photos.map((src, i) => `
+          <div class="relative aspect-square rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+            <img src="${src}" alt="첨부 사진 ${i + 1}" class="w-full h-full object-cover" />
+            <button type="button" data-rm-photo="${i}" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/65 text-white text-xs font-bold flex items-center justify-center">&times;</button>
+          </div>
+        `).join('');
+        phGrid.querySelectorAll('[data-rm-photo]').forEach(b => b.addEventListener('click', () => {
+          state.editor.photos.splice(Number(b.dataset.rmPhoto), 1);
+          renderEditorControls();
+        }));
+      }
+
+      lucide.createIcons();
+    }
+
+    function saveCurrentEntry() {
+      const content = document.getElementById('editor-content').value.trim();
+      const date = document.getElementById('editor-date').value || TODAY_STR;
+      if (!content) { showToast('일기 내용을 입력해 주세요'); return; }
+      if (state.editor.editingId) {
+        const idx = state.entries.findIndex(e => e.id === state.editor.editingId);
+        if (idx !== -1) state.entries[idx] = { ...state.entries[idx], date, content, mood: state.editor.mood, weather: state.editor.weather, isImportant: state.editor.isImportant, people: [...state.editor.people], places: [...state.editor.places], photos: [...(state.editor.photos || [])] };
+        showToast('일기를 수정했어요');
+      } else {
+        state.entries.unshift({ id: 'e-' + Date.now(), date, inputMode: state.editor.mode, content, rawTranscript: state.editor.rawTranscript, mood: state.editor.mood, weather: state.editor.weather, isImportant: state.editor.isImportant, people: [...state.editor.people], places: [...state.editor.places], photos: [...(state.editor.photos || [])] });
+        showToast('일기가 저장되었어요 ✨');
+      }
+      saveStorage();
+      const [y, m] = date.split('-').map(Number);
+      state.viewYear = y; state.viewMonth = m - 1; state.selectedDate = date;
+      switchView('home');
+      renderHome();
+    }
+
+    // ==================== DETAIL & SETTINGS ====================
+    function openDetailView(entryId) {
+      const entry = state.entries.find(e => e.id === entryId);
+      if (!entry) return;
+      state.detailEntryId = entryId;
+      const m = MOODS[entry.mood] || MOODS.neutral;
+      const w = WEATHERS[entry.weather] || WEATHERS.sunny;
+      document.getElementById('detail-date-title').textContent = formatKoreanDate(entry.date);
+      document.getElementById('btn-detail-important').innerHTML = `<i data-lucide="star" class="w-5 h-5 ${entry.isImportant ? 'fill-amber-400 text-amber-500' : 'text-stone-400'}"></i>`;
+      const mp = document.getElementById('detail-mood-pill');
+      mp.className = `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ${m.bg} ${m.text}`;
+      mp.innerHTML = `${m.emoji} ${m.label}`;
+      document.getElementById('detail-weather-pill').innerHTML = `${w.emoji} ${w.label}`;
+      document.getElementById('detail-mode-badge').textContent = entry.inputMode === 'voice_ai' ? '🎙️ AI 음성 일기' : '⌨️ 직접 작성';
+      document.getElementById('detail-content').textContent = entry.content;
+      const dPhotos = entry.photos || [];
+      const dGrid = document.getElementById('detail-photos-grid');
+      if (dPhotos.length === 0) {
+        dGrid.innerHTML = '';
+        dGrid.classList.add('hidden');
+      } else {
+        dGrid.classList.remove('hidden');
+        dGrid.innerHTML = dPhotos.map((src, i) => `
+          <button type="button" data-open-photo="${i}" class="aspect-square rounded-2xl overflow-hidden border border-stone-200 bg-stone-100 focus:outline-none">
+            <img src="${src}" alt="일기 사진 ${i + 1}" class="w-full h-full object-cover" />
+          </button>
+        `).join('');
+        dGrid.querySelectorAll('[data-open-photo]').forEach(b => b.addEventListener('click', () => {
+          const idx = Number(b.dataset.openPhoto);
+          document.getElementById('lightbox-img').src = dPhotos[idx];
+          document.getElementById('modal-photo-lightbox').classList.remove('hidden');
+        }));
+      }
+
+      const hasP = entry.people?.length > 0, hasPl = entry.places?.length > 0;
+      document.getElementById('detail-tags-card').classList.toggle('hidden', !hasP && !hasPl);
+      document.getElementById('detail-people-wrap').classList.toggle('hidden', !hasP);
+      document.getElementById('detail-places-wrap').classList.toggle('hidden', !hasPl);
+      document.getElementById('detail-people-chips').innerHTML = (entry.people || []).map(p => `<button data-jump-tag="${escapeHtml(p)}" data-jump-cat="people" class="px-3 py-1 rounded-full bg-stone-100 text-stone-700 text-xs font-semibold">👤 ${escapeHtml(p)}</button>`).join('');
+      document.getElementById('detail-places-chips').innerHTML = (entry.places || []).map(p => `<button data-jump-tag="${escapeHtml(p)}" data-jump-cat="places" class="px-3 py-1 rounded-full bg-orange-50 text-[#c95940] text-xs font-semibold">📍 ${escapeHtml(p)}</button>`).join('');
+      document.getElementById('detail-tags-card').querySelectorAll('[data-jump-tag]').forEach(b => b.addEventListener('click', () => {
+        state.searchQuery = b.dataset.jumpTag; state.searchCategory = b.dataset.jumpCat;
+        document.getElementById('search-input').value = state.searchQuery;
+        switchView('search'); renderSearch();
+      }));
+
+      const tBox = document.getElementById('detail-transcript-box');
+      tBox.classList.toggle('hidden', !entry.rawTranscript);
+      if (entry.rawTranscript) document.getElementById('detail-raw-transcript').textContent = entry.rawTranscript;
+      switchView('detail');
+    }
+
+    function openSettingsView() {
+      document.getElementById('input-gemini-key').value = state.apiKey;
+      const badge = document.getElementById('settings-api-badge');
+      badge.textContent = state.serverAiReady ? '자동 연결됨 ✨' : (state.apiKey ? '개인 키 연결됨' : '미설정');
+      badge.className = isAiConnected() ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800' : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-200 text-stone-600';
+      switchView('settings');
+    }
+
+    function renderMonthPickerModal() {
+      document.getElementById('picker-year-label').textContent = `${state.pickerYear}년`;
+      const grid = document.getElementById('picker-months-grid');
+      grid.innerHTML = Array.from({ length: 12 }, (_, idx) => {
+        const cur = state.pickerYear === state.viewYear && idx === state.viewMonth;
+        const cnt = state.entries.filter(e => e.date.startsWith(`${state.pickerYear}-${pad2(idx + 1)}-`)).length;
+        return `<button data-pick-month="${idx}" class="py-2.5 rounded-2xl text-xs font-bold flex flex-col items-center ${cur ? 'bg-[#E06D53] text-white' : 'bg-stone-50 text-stone-700'}"><span>${idx + 1}월</span><span class="text-[10px] mt-0.5 ${cur ? 'text-orange-100' : 'text-stone-400'}">${cnt > 0 ? `${cnt}건` : '-'}</span></button>`;
+      }).join('');
+      grid.querySelectorAll('[data-pick-month]').forEach(b => b.addEventListener('click', () => {
+        state.viewYear = state.pickerYear; state.viewMonth = Number(b.dataset.pickMonth);
+        state.selectedDate = `${state.viewYear}-${pad2(state.viewMonth + 1)}-01`;
+        document.getElementById('modal-month-picker').classList.add('hidden');
+        renderHome();
+      }));
+    }
+
+    function shiftMonth(delta) {
+      if (delta < 0) { if (state.viewMonth === 0) { state.viewYear--; state.viewMonth = 11; } else state.viewMonth--; }
+      else { if (state.viewMonth === 11) { state.viewYear++; state.viewMonth = 0; } else state.viewMonth++; }
+      renderHome();
+      checkServerAiStatus();
+    }
+
+    // ==================== BINDINGS ====================
+    function bindEvents() {
+      document.getElementById('btn-pwa-install').addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        document.getElementById('install-banner').classList.add('hidden');
+      });
+
+      document.getElementById('btn-prev-month').addEventListener('click', () => shiftMonth(-1));
+      document.getElementById('btn-next-month').addEventListener('click', () => shiftMonth(1));
+      let touchStartX = 0;
+      const calCard = document.getElementById('calendar-card');
+      calCard.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+      calCard.addEventListener('touchend', e => { const dx = e.changedTouches[0].screenX - touchStartX; if (Math.abs(dx) > 55) shiftMonth(dx < 0 ? 1 : -1); }, { passive: true });
+
+      document.getElementById('btn-go-today').addEventListener('click', () => {
+        const n = new Date(); state.viewYear = n.getFullYear(); state.viewMonth = n.getMonth(); state.selectedDate = getTodayStr(); renderHome();
+      });
+      document.getElementById('btn-month-picker').addEventListener('click', () => { state.pickerYear = state.viewYear; renderMonthPickerModal(); document.getElementById('modal-month-picker').classList.remove('hidden'); });
+      document.getElementById('picker-prev-year').addEventListener('click', () => { state.pickerYear--; renderMonthPickerModal(); });
+      document.getElementById('picker-next-year').addEventListener('click', () => { state.pickerYear++; renderMonthPickerModal(); });
+      document.getElementById('btn-close-month-picker').addEventListener('click', () => document.getElementById('modal-month-picker').classList.add('hidden'));
+
+      document.getElementById('filter-important').addEventListener('click', () => { state.filterImportant = !state.filterImportant; renderHome(); });
+      document.getElementById('btn-clear-filters').addEventListener('click', () => { state.filterImportant = false; state.filterMood = null; renderHome(); });
+
+      document.getElementById('btn-open-search').addEventListener('click', () => { state.searchQuery = ''; state.searchCategory = 'all'; document.getElementById('search-input').value = ''; switchView('search'); renderSearch(); });
+      document.getElementById('btn-close-search').addEventListener('click', () => { switchView('home'); renderHome(); });
+      document.getElementById('search-input').addEventListener('input', e => { state.searchQuery = e.target.value; renderSearch(); });
+      document.getElementById('btn-clear-search').addEventListener('click', () => { state.searchQuery = ''; document.getElementById('search-input').value = ''; renderSearch(); });
+      document.querySelectorAll('.search-cat-btn').forEach(b => b.addEventListener('click', () => { state.searchCategory = b.dataset.searchCat; renderSearch(); }));
+
+      document.getElementById('btn-open-voice').addEventListener('click', openVoiceView);
+      document.getElementById('btn-add-for-selected').addEventListener('click', openVoiceView);
+      document.getElementById('btn-open-manual').addEventListener('click', () => openEditorView({ mode: 'manual_text', date: state.selectedDate }));
+      document.getElementById('btn-close-voice').addEventListener('click', () => { stopRecording(true); switchView('home'); renderHome(); });
+      document.getElementById('btn-toggle-record').addEventListener('click', () => { if (state.isRecording) stopRecording(false); else startRecording(); });
+      document.getElementById('btn-pause-record').addEventListener('click', togglePauseRecording);
+      document.getElementById('btn-clear-transcript').addEventListener('click', () => { document.getElementById('voice-transcript-input').value = ''; });
+      document.querySelectorAll('.tone-btn').forEach(b => b.addEventListener('click', () => { state.voiceTone = b.dataset.tone; updateToneButtons(); }));
+      document.getElementById('btn-generate-ai').addEventListener('click', triggerAIGeneration);
+      const skipFollowup = () => finalizeAIGeneration(state.followup.raw, '');
+      document.getElementById('btn-skip-followup-top').addEventListener('click', skipFollowup);
+      document.getElementById('btn-skip-followup-bottom').addEventListener('click', skipFollowup);
+      document.getElementById('btn-submit-followup').addEventListener('click', () => {
+        const lines = (state.followup.questions || []).map((q, idx) => {
+          const a = state.followup.answers[idx] || { selected: [], custom: '' };
+          const parts = [...(a.selected || [])];
+          if ((a.custom || '').trim()) parts.push(a.custom.trim());
+          return parts.length > 0 ? `- ${q.question} → ${parts.join(', ')}` : '';
+        }).filter(Boolean);
+        finalizeAIGeneration(state.followup.raw, lines.join('\n'));
+      });
+      document.getElementById('input-editor-photos').addEventListener('change', async (ev) => {
+        const files = Array.from(ev.target.files || []);
+        if (!files.length) return;
+        const remain = 5 - (state.editor.photos || []).length;
+        if (remain <= 0) { showToast('사진은 최대 5장까지 첨부할 수 있어요'); ev.target.value = ''; return; }
+        const toProcess = files.slice(0, remain);
+        for (const f of toProcess) {
+          try {
+            const compressed = await compressPhotoFile(f);
+            state.editor.photos.push(compressed);
+          } catch (e) {}
+        }
+        ev.target.value = '';
+        renderEditorControls();
+        showToast(`사진 ${toProcess.length}장을 첨부했어요 📷`);
+      });
+      document.getElementById('btn-close-lightbox').addEventListener('click', () => {
+        document.getElementById('modal-photo-lightbox').classList.add('hidden');
+      });
+      document.getElementById('modal-photo-lightbox').addEventListener('click', (ev) => {
+        if (ev.target.id === 'modal-photo-lightbox') ev.target.classList.add('hidden');
+      });
+
+      document.getElementById('btn-close-editor').addEventListener('click', () => { switchView('home'); renderHome(); });
+      document.getElementById('btn-save-entry').addEventListener('click', saveCurrentEntry);
+      document.getElementById('editor-important-btn').addEventListener('click', () => { state.editor.isImportant = !state.editor.isImportant; renderEditorControls(); });
+
+      const runRevision = async (instText) => {
+        const inst = instText.trim();
+        if (!inst) { showToast('수정 요청 내용을 입력해 주세요'); return; }
+        const cur = document.getElementById('editor-content').value;
+        const errBox = document.getElementById('revision-error-msg');
+        if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+        document.getElementById('revision-loading-badge').classList.remove('hidden');
+        try {
+          if (isAiConnected()) {
+            const revised = await callGeminiRevision(cur, state.editor.rawTranscript, inst);
+            document.getElementById('editor-content').value = revised;
+            document.getElementById('ai-revision-input').value = '';
+            showToast('AI 수정이 완료되었어요 ✨');
+          } else {
+            document.getElementById('editor-content').value = cur + `\n\n(${inst} 요청 반영 — 설정에서 Gemini API 키를 연결하면 AI가 문장을 자연스럽게 다시 써줍니다)`;
+            document.getElementById('ai-revision-input').value = '';
+            showToast('설정(⚙️)에서 API 키를 먼저 연결해 주세요');
+          }
+        } catch (e) {
+          const msg = e?.message || '수정 요청 중 오류가 발생했어요';
+          if (errBox) {
+            errBox.textContent = '⚠️ ' + msg;
+            errBox.classList.remove('hidden');
+          }
+          showToast(msg);
+        } finally {
+          document.getElementById('revision-loading-badge').classList.add('hidden');
+        }
+      };
+      document.getElementById('btn-apply-ai-revision').addEventListener('click', () => runRevision(document.getElementById('ai-revision-input').value));
+      document.getElementById('ai-revision-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runRevision(e.target.value); } });
+      document.querySelectorAll('.ai-rev-chip').forEach(b => b.addEventListener('click', () => runRevision(b.dataset.revPreset)));
+
+      document.getElementById('btn-auto-extract-tags').addEventListener('click', () => {
+        const text = document.getElementById('editor-content').value.trim();
+        if (!text) return;
+        const meta = extractMetadataLocal(text, document.getElementById('editor-date').value);
+        state.editor.people = Array.from(new Set([...state.editor.people, ...meta.people]));
+        state.editor.places = Array.from(new Set([...state.editor.places, ...meta.places]));
+        state.editor.mood = meta.mood; state.editor.weather = meta.weather; state.editor.weatherSource = meta.weatherSource;
+        renderEditorControls();
+        showToast('인물·장소·기분·날씨를 추출했어요');
+      });
+
+      const addP = () => { const i = document.getElementById('input-add-person'), v = i.value.trim(); if (v && !state.editor.people.includes(v)) { state.editor.people.push(v); i.value = ''; renderEditorControls(); } };
+      document.getElementById('btn-add-person').addEventListener('click', addP);
+      document.getElementById('input-add-person').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addP(); } });
+      const addPl = () => { const i = document.getElementById('input-add-place'), v = i.value.trim(); if (v && !state.editor.places.includes(v)) { state.editor.places.push(v); i.value = ''; renderEditorControls(); } };
+      document.getElementById('btn-add-place').addEventListener('click', addPl);
+      document.getElementById('input-add-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addPl(); } });
+
+      document.getElementById('btn-close-detail').addEventListener('click', () => { switchView('home'); renderHome(); });
+      document.getElementById('btn-detail-important').addEventListener('click', () => {
+        const e = state.entries.find(x => x.id === state.detailEntryId);
+        if (e) { e.isImportant = !e.isImportant; saveStorage(); openDetailView(e.id); }
+      });
+      document.getElementById('btn-detail-edit').addEventListener('click', () => {
+        const e = state.entries.find(x => x.id === state.detailEntryId);
+        if (e) openEditorView({ mode: e.inputMode, editingId: e.id, date: e.date, content: e.content, rawTranscript: e.rawTranscript, mood: e.mood, weather: e.weather, weatherSource: '저장된 날씨', isImportant: e.isImportant, people: e.people, places: e.places, photos: e.photos || [] });
+      });
+      document.getElementById('btn-detail-delete').addEventListener('click', () => document.getElementById('modal-delete-confirm').classList.remove('hidden'));
+      document.getElementById('btn-cancel-delete').addEventListener('click', () => document.getElementById('modal-delete-confirm').classList.add('hidden'));
+      document.getElementById('btn-confirm-delete').addEventListener('click', () => {
+        state.entries = state.entries.filter(x => x.id !== state.detailEntryId); saveStorage();
+        document.getElementById('modal-delete-confirm').classList.add('hidden');
+        showToast('일기를 삭제했어요'); switchView('home'); renderHome();
+      });
+
+      // Settings
+      document.getElementById('btn-open-settings').addEventListener('click', openSettingsView);
+      document.getElementById('btn-close-settings').addEventListener('click', () => { switchView('home'); renderHome(); });
+      document.getElementById('btn-save-api-key').addEventListener('click', () => {
+        const key = sanitizeApiKey(document.getElementById('input-gemini-key').value);
+        state.apiKey = key;
+        try { localStorage.setItem(API_KEY_STORAGE, key); } catch (e) {}
+        openSettingsView();
+        const resBox = document.getElementById('api-test-result');
+        if (resBox) resBox.classList.add('hidden');
+        showToast(key ? 'Gemini API 키가 저장되었어요 ✨ 연결 테스트를 눌러보세요' : 'API 키가 비워졌어요');
+      });
+      document.getElementById('btn-test-api-key').addEventListener('click', async () => {
+        const key = sanitizeApiKey(document.getElementById('input-gemini-key').value);
+        const resBox = document.getElementById('api-test-result');
+        if (!key && !state.serverAiReady) {
+          await checkServerAiStatus();
+        }
+        if (!key && state.serverAiReady) {
+          resBox.className = 'text-xs rounded-xl px-3 py-2.5 leading-relaxed bg-stone-100 text-stone-600 border border-stone-200';
+          resBox.textContent = '⏳ 서버 자동 연결 확인 중...';
+          try {
+            const data = await geminiRequest({
+              contents: [{ parts: [{ text: '연결 확인 테스트입니다. 짧게 OK라고만 답해주세요.' }] }],
+              generationConfig: { maxOutputTokens: 16 }
+            });
+            const reply = (data.candidates?.[0]?.content?.parts?.[0]?.text || 'OK').trim();
+            resBox.className = 'text-xs rounded-xl px-3 py-2.5 leading-relaxed bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold';
+            resBox.textContent = `✅ 서버 자동 연결 성공! (${reply}) 기기마다 키를 넣지 않아도 바로 쓸 수 있어요.`;
+            openSettingsView();
+          } catch (err) {
+            resBox.className = 'text-xs rounded-xl px-3 py-2.5 leading-relaxed bg-rose-50 text-rose-700 border border-rose-200';
+            resBox.textContent = '❌ ' + (err?.message || '서버 연결에 실패했어요.');
+          }
+          return;
+        }
+        if (!key) {
+          resBox.className = 'text-xs rounded-xl px-3 py-2.5 leading-relaxed bg-rose-50 text-rose-700 border border-rose-200';
+          resBox.textContent = '⚠️ API 키를 붙여넣거나 Netlify 환경변수(GEMINI_API_KEY)를 설정해 주세요.';
+          return;
+        }
+        state.apiKey = key;
+        try { localStorage.setItem(API_KEY_STORAGE, key); } catch (e) {}
+        document.getElementById('api-dot').classList.toggle('hidden', !state.apiKey);
+        resBox.className = 'text-xs rounded-xl px-3 py-2.5 leading-relaxed bg-stone-100 text-stone-600 border border-stone-200';
+        resBox.textContent = '⏳ Gemini 서버에 연결 확인 중...';
+        try {
+          const data = await geminiRequest({
+            contents: [{ parts: [{ text: '연결 확인 테스트입니다. 짧게 OK라고만 답해주세요.' }] }],
+            generationConfig: { maxOutputTokens: 16 }
+          }, key);
+          const reply = (data.candidates?.[0]?.content?.parts?.[0]?.text || 'OK').trim();
+          resBox.className = 'text-xs rounded-xl px-3 py-2.5 leading-relaxed bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold';
+          resBox.textContent = `✅ Gemini AI 연결 성공! (${reply}) 이제 음성 정리와 수정 요청을 바로 쓸 수 있어요.`;
+          openSettingsView();
+        } catch (err) {
+          resBox.className = 'text-xs rounded-xl px-3 py-2.5 leading-relaxed bg-rose-50 text-rose-700 border border-rose-200';
+          resBox.textContent = '❌ ' + (err?.message || '연결에 실패했어요.');
+        }
+      });
+      document.getElementById('btn-clear-api-key').addEventListener('click', () => {
+        state.apiKey = '';
+        try { localStorage.removeItem(API_KEY_STORAGE); } catch (e) {}
+        const resBox = document.getElementById('api-test-result');
+        if (resBox) resBox.classList.add('hidden');
+        openSettingsView();
+        showToast('API 키를 삭제했어요');
+      });
+      document.getElementById('btn-refresh-weather').addEventListener('click', () => fetchLiveWeather(false));
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state.entries, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `malilgi_backup_${getTodayStr()}.json`;
+        a.click();
+        showToast('일기 백업 파일을 저장했어요');
+      });
+      document.getElementById('input-import-json').addEventListener('change', (ev) => {
+        const file = ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (Array.isArray(parsed)) {
+              state.entries = parsed;
+              saveStorage();
+              showToast(`일기 ${parsed.length}건을 복원했어요`);
+              switchView('home'); renderHome();
+            }
+          } catch (e) { showToast('올바른 백업 파일이 아니에요'); }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    loadStorage();
+    bindEvents();
+    renderHome();
+    fetchLiveWeather(true);
+  </script>
+</body>
+</html>
