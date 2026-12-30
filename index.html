@@ -837,14 +837,20 @@
     }
 
     async function checkServerAiStatus() {
-      try {
-        const res = await fetch('/.netlify/functions/gemini', { method: 'GET' });
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          state.serverAiReady = !!data.configured;
-        }
-      } catch (e) {
-        state.serverAiReady = false;
+      state.serverAiReady = false;
+      state.serverEndpoint = '';
+      for (const ep of ['/api/gemini', '/.netlify/functions/gemini']) {
+        try {
+          const res = await fetch(ep, { method: 'GET' });
+          if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (data.configured) {
+              state.serverAiReady = true;
+              state.serverEndpoint = ep;
+              break;
+            }
+          }
+        } catch (e) {}
       }
       const dot = document.getElementById('api-dot');
       if (dot) dot.classList.toggle('hidden', !isAiConnected());
@@ -857,7 +863,7 @@
       if (!explicitKey && state.serverAiReady) {
         let res;
         try {
-          res = await fetch('/.netlify/functions/gemini', {
+          res = await fetch(state.serverEndpoint || '/api/gemini', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ payload })
